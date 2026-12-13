@@ -42,8 +42,13 @@ function isAdmin() {
   return request.auth != null
       && request.auth.token.email_verified == true
       && request.auth.token.email in [
-           'musa.haseeb2012@gmail.com'   // ← the address you sign in with;
-                                         //   change it if you use another
+           // Both addresses work on purpose. The gmail one is known-good; the
+           // falcorerides.com one only starts working once that mailbox can
+           // receive the verification link. Keeping both means a swap can't
+           // lock you out of your own dashboard — delete the gmail line once
+           // you've signed in with the new address and seen your bookings.
+           'musa@falcorerides.com',
+           'musa.haseeb2012@gmail.com'
          ];
 }
 

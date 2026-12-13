@@ -201,9 +201,11 @@ out unverified. The dashboard handles this: sign in and, if the address isn't
 confirmed yet, it says so and offers a button that emails you a link. Open the
 link, sign out, sign back in.
 
-**3. Name yourself in the rules.** `firestore.rules` is already set to
-`musa.haseeb2012@gmail.com` — if you sign in with a different address, change
-it in the `isAdmin()` list. Then deploy:
+**3. Name yourself in the rules.** `firestore.rules` currently allows two
+addresses: `musa@falcorerides.com` and `musa.haseeb2012@gmail.com`. Two on
+purpose — swapping to a single new address locks you out of your own dashboard
+if that mailbox can't receive the verification link. Once the new one is signed
+in and showing bookings, delete the gmail line. Then deploy:
 
 ```bash
 firebase deploy --only firestore:rules
