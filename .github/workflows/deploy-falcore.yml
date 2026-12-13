@@ -47,9 +47,63 @@ jobs:
             --project car-detail-business \
             --non-interactive
 
+      # Booking alerts. Skipped entirely unless the SMTP secrets are present,
+      # so the hosting deploy above still works on the free Spark plan.
+      - name: Are the email secrets set?
+        id: mail
+        env:
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+        run: |
+          if [ -n "$SMTP_USER" ] && [ -n "$SMTP_PASS" ] && [ -n "$ALERT_TO" ]; then
+            echo "ready=true" >> $GITHUB_OUTPUT
+          else
+            echo "ready=false" >> $GITHUB_OUTPUT
+            echo "::notice::Email alerts skipped — SMTP_USER, SMTP_PASS and ALERT_TO are not all set."
+          fi
+
+      - name: Copy the email secrets into Google Secret Manager
+        if: steps.mail.outputs.ready == 'true'
+        working-directory: falcore-rides
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/service-account.json
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+        run: |
+          # The function reads these from Secret Manager at runtime, never from
+          # the repo. printf, not echo, so nothing in a password is interpreted.
+          set_secret() {
+            printf '%s' "$2" | firebase functions:secrets:set "$1" \
+              --project car-detail-business --non-interactive --data-file - \
+              --force > /dev/null
+            echo "  set $1"
+          }
+          set_secret SMTP_HOST "${SMTP_HOST:-smtp.gmail.com}"
+          set_secret SMTP_PORT "${SMTP_PORT:-465}"
+          set_secret SMTP_USER "$SMTP_USER"
+          set_secret SMTP_PASS "$SMTP_PASS"
+          set_secret ALERT_TO  "$ALERT_TO"
+
+      - name: Deploy the booking-alert function
+        if: steps.mail.outputs.ready == 'true'
+        working-directory: falcore-rides
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/service-account.json
+        run: |
+          (cd functions && npm install --omit=dev)
+          firebase deploy \
+            --only functions \
+            --project car-detail-business \
+            --non-interactive
+
       - name: Where it landed
         run: |
           echo "### Deployed 🚗✨" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "- Site: https://car-detail-business.web.app" >> $GITHUB_STEP_SUMMARY
           echo "- Dashboard: https://car-detail-business.web.app/admin.html" >> $GITHUB_STEP_SUMMARY
+          echo "- Email alerts: ${{ steps.mail.outputs.ready == 'true' && 'deployed' || 'skipped (SMTP secrets not set)' }}" >> $GITHUB_STEP_SUMMARY

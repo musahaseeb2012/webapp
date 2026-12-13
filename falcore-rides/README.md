@@ -293,114 +293,50 @@ against a free allowance of 50,000.
 
 ### Getting emailed about new bookings
 
-`functions/` holds a Cloud Function that emails you the moment a request lands,
-so you don't have to keep the dashboard open.
+This is the only notification that reaches you with everything closed. A Cloud
+Function emails you the moment a booking lands.
 
-**It needs the Blaze plan.** Cloud Functions aren't available on the free Spark
-plan. For a small detailing business the actual bill is around nothing — the
-monthly free allowance is far more than you'll use — but Google wants a card on
-file. Everything else on this site runs on Spark.
+**Needs the Blaze plan.** Cloud Functions aren't on the free Spark plan. Your
+volume sits inside the monthly free allowance, so the realistic bill is nothing
+— but Google wants a card on file. Everything else here runs on Spark.
 
-If you'd rather not, skip the folder entirely; the dashboard doesn't depend on
-it. Firebase's no-code **Trigger Email** extension is another route, though it
-wants Blaze as well.
+All of it can be done in a browser; the GitHub Actions workflow runs the
+deploy, so no terminal is needed.
 
-```bash
-cd functions && npm install
+**1. Switch on Blaze.** Firebase console → ⚙ → Usage and billing → Details &
+settings → Modify plan → Blaze. Set a budget alert while you're there.
 
-firebase functions:secrets:set SMTP_HOST   # smtp.gmail.com
-firebase functions:secrets:set SMTP_PORT   # 465
-firebase functions:secrets:set SMTP_USER   # the mailbox to send from
-firebase functions:secrets:set SMTP_PASS   # an app password
-firebase functions:secrets:set ALERT_TO    # where alerts should land
+**2. Make a Gmail App Password.** Your normal password won't work, and
+shouldn't — an app password can be revoked on its own. Google account →
+Security → 2-Step Verification (turn it on if it isn't) → App passwords →
+create one, and copy the 16 characters.
 
-firebase deploy --only functions
-```
+**3. Add these GitHub repository secrets** (repo → Settings → Secrets and
+variables → Actions → New repository secret):
 
-With Gmail that has to be an App Password (Google account → Security → 2-Step
-Verification → App passwords), not your normal password. The credentials go
-into Google's Secret Manager, never into this repo.
-
-### About that API key
-
-It's fine that it's in the page. Firebase web API keys are public identifiers,
-not passwords — they ship to every visitor's browser no matter how you deploy.
-Anyone can read yours off the site, and that's how Firebase is designed.
-
-What actually protects the data is `firestore.rules`, which says:
-
-- anyone may **create** a booking
-- **nobody** may read, edit or delete one from a browser
-- a document must look like a booking — the right fields, the right types,
-  sensible length limits — or it's rejected
-
-That last rule is what stops an open collection from becoming free storage for
-whoever finds it. Don't loosen it to `allow read, write: if true`, even
-briefly; that publishes your customers' phone numbers.
-
-### If Firebase isn't set up yet
-
-The form notices and opens the visitor's email app instead — the behaviour the
-site had before. It does the same thing if a write fails for any reason
-(offline, rules rejection, a browser blocking the request), rather than
-telling someone their booking went through when it didn't.
-
-So the site is safe to share right now, before you've touched Firebase at all.
-
-### Why there's no Firebase SDK
-
-The form talks to Firestore's REST API with one `fetch`. Loading the Firebase
-JS SDK would have added an external dependency to a site that otherwise makes
-zero outside requests, for the sake of a single POST. The rules, the console
-and the data are identical either way.
-
-## What you'll want to change
-
-Everything below lives in `index.html`, marked with `EDIT ME` comments.
-
-| What | Where |
+| Secret | Value |
 | --- | --- |
-| Phone, email, service area, hours | `EDIT ME — CONTACT DETAILS`, near the bottom. Change them in the contact list **and** in the footer. All four are real as of now. |
-| Where the booking form sends | `data-email` on `<form id="bookForm">` |
-| The origin story | `EDIT ME — THE ORIGIN STORY` |
-| **Every price** | `EDIT ME — SERVICES AND PRICES` — the five `.size-btn` buttons. Each one carries that vehicle's two prices and durations, and the cards read from them. Prices appear nowhere else. |
-| Service names and what's included | the two `<article class="card">` blocks in the same section |
-| Which size the page opens on | move `aria-pressed="true"` to a different `.size-btn` |
-| Adding or removing a vehicle size | add or delete a `.size-btn`; nothing else needs touching |
-| What the name means | the `.namecard` block inside the story |
-| Trust chips in the hero | `EDIT ME` above `.hero__chips` |
+| `SMTP_USER` | the Gmail address that sends the alerts |
+| `SMTP_PASS` | the 16-character app password |
+| `ALERT_TO` | where alerts should land (can be the same address) |
+| `SMTP_HOST` | optional — defaults to `smtp.gmail.com` |
+| `SMTP_PORT` | optional — defaults to `465` |
 
-### The draft content
+Plus `FIREBASE_SERVICE_ACCOUNT`, if it isn't set already (see **Deploying from
+a phone or tablet** above).
 
-The origin story opens on the reader — the pride they already feel about their
-own car, and how it quietly slips away — and only then turns to why the
-business exists. That framing is deliberate; the specifics are still a draft.
-Swap in your real first car, your real first customer, the real moment it
-stopped being a hobby. Same for the three trust chips in the hero ("Fully
-insured", "We come to you", "Satisfaction guaranteed") — check each is
-actually true before leaving it on a public page.
+**4. Run the workflow.** Actions tab → Deploy Falcore Rides → Run workflow.
 
-Everything else on the site is real now: the name, logo, prices, phone, email,
-service area and hours.
+It copies those values into Google's Secret Manager and deploys the function.
+They never touch the repo. If the three email secrets aren't all set, the step
+is skipped and hosting still deploys — so this can't break the site.
 
-The one part that isn't guesswork is the name card partway through — Falcon +
-Core, set like a dictionary entry, because that's what the name is made of.
+**If the deploy fails on the function's region**, your Firestore database isn't
+in `us-central1`. Check Firebase console → Firestore Database → the location
+shown near the top, and set the same value in the `region` line of
+`functions/index.js`. A Firestore trigger has to live where its database does.
 
-Visitors pick their vehicle above the two cards and both prices update in
-place. Every price below is the owner's own:
-
-| Vehicle size | Interior only | Full detail |
-| --- | ---: | ---: |
-| Coupe | $60 | $100 |
-| Sedan | $75 | $120 |
-| Small SUV | $91 | $140 |
-| SUV | $106 | $160 |
-| 3-Row SUV | $106 | $180 |
-
-The durations beside them (`data-hrs-interior`, `data-hrs-full`) are still
-estimates — set them to how long the work actually takes you.
-
-### Replacing the logo
+### Replacing the logo### Replacing the logo
 
 Two files carry the badge, and everything on the site points at those two
 filenames — swap them and nothing else needs editing:
