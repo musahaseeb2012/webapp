@@ -339,11 +339,30 @@
     render();
   }
 
+  // iOS suspends a backgrounded tab outright, and desktop browsers throttle
+  // timers in one — so the interval alone means nothing is checked while you're
+  // elsewhere, and on return the next check can still be most of a minute away.
+  // That's the gap you'd otherwise close by hitting Refresh yourself.
+  var lastCheck = 0;
+
+  function checkNow() {
+    if (!session.refreshToken) return;
+    var now = Date.now();
+    if (now - lastCheck < 3000) return;   // focus + visibilitychange both fire
+    lastCheck = now;
+    loadBookings({ quiet: true });
+  }
+
   function startPolling() {
     if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(function () {
-      if (session.refreshToken) loadBookings({ quiet: true });
-    }, POLL_MS);
+    pollTimer = setInterval(checkNow, POLL_MS);
+
+    // Coming back to the page is the strongest signal there is that you want
+    // to know, so treat every route back as a reason to check at once.
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) checkNow();
+    });
+    window.addEventListener('pageshow', checkNow);   // also fires on bfcache restore
   }
 
   /* ------------------------------------------------------------ bookings */
@@ -591,9 +610,11 @@
     }
   });
 
-  // Coming back to the tab means you've seen them.
+  // Coming back to the tab means you've seen whatever was already flagged —
+  // then check straight away for anything that landed while you were away.
   window.addEventListener('focus', function () {
     if (Object.keys(freshIds).length) clearFresh();
+    checkNow();
   });
 
   document.querySelectorAll('.board__filters .chip').forEach(function (chip) {

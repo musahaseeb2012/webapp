@@ -262,8 +262,9 @@ the actual cause.
 ### Getting told about new bookings
 
 **On the dashboard.** Tap **🔔 Alerts off** in the top bar to turn them on.
-The page checks every 45 seconds while open, and also compares against what
-you'd already seen when you open it — so a booking that came in overnight is
+The page checks every 45 seconds while it's actually in front of you, checks
+again the instant you return to it from another tab or app, and compares
+against what you'd already seen when you open it — so a booking that came in overnight is
 flagged the next time you look, not silently absorbed into the list. When one
 is new to you:
 
