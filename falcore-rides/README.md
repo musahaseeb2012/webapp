@@ -261,9 +261,11 @@ the actual cause.
 
 ### Getting told about new bookings
 
-**On the dashboard, while it's open.** Tap **🔔 Alerts off** in the top bar to
-turn them on. From then on the page checks for new bookings every 45 seconds
-and, when one lands:
+**On the dashboard.** Tap **🔔 Alerts off** in the top bar to turn them on.
+The page checks every 45 seconds while open, and also compares against what
+you'd already seen when you open it — so a booking that came in overnight is
+flagged the next time you look, not silently absorbed into the list. When one
+is new to you:
 
 - a banner appears at the top of the board
 - the new card is outlined in yellow
@@ -273,10 +275,12 @@ and, when one lands:
 
 Returning to the tab clears all of it. The setting is remembered per browser.
 
-The honest limit: **a web page can only alert you while it is open.** There is
-no server here pushing to a closed browser. Leave the dashboard in a tab, or
-add it to your Home Screen and leave it running, and it works. Close it and
-nothing reaches you.
+The honest limit: **a web page can only interrupt you while it is open.**
+There is no server here pushing to a closed browser. With the dashboard open
+you get the alert as it happens; with it closed you get it the moment you next
+open the dashboard. What no amount of page code can do is buzz your phone while
+nothing is running — that needs a server, which means Cloud Functions and the
+Blaze plan (see below).
 
 On iPhone and iPad, Safari only offers notification permission to sites added
 to the Home Screen (Share → Add to Home Screen). Without that you still get the

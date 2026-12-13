@@ -41,8 +41,11 @@
 
   var POLL_MS = 45000;            // ~1,900 reads/day if left open all day
   var ALERTS_KEY = 'falcore.admin.alerts';
-  var knownIds = null;            // null until the first load, so opening the
-                                  // page doesn't announce every existing booking
+  var SEEN_KEY = 'falcore.admin.seen';
+  var knownIds = null;            // what was on screen last time we looked;
+                                  // restored from storage so a booking that
+                                  // arrived while the page was shut still gets
+                                  // announced when you next open it
   var freshIds = {};              // arrived since you last looked
   var pollTimer = null;
   var audioCtx = null;
@@ -201,7 +204,7 @@
 
   function forgetSession() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-    knownIds = null;
+    knownIds = null;          // the seen set stays in storage across sign-outs
     freshIds = {};
     document.title = baseTitle;
     session = { idToken: null, refreshToken: null, expiresAt: 0, email: null };
@@ -222,6 +225,24 @@
     if (session.idToken && Date.now() < session.expiresAt) return run();
     if (!session.refreshToken) return Promise.reject(new Error('not signed in'));
     return refreshSession(session.refreshToken).then(run);
+  }
+
+  /* -------------------------------------------------- what you've seen */
+
+  // Held in the browser rather than in memory, so closing the dashboard and
+  // coming back tomorrow still tells you what came in overnight. Without this,
+  // every fresh page load silently adopted whatever was already there.
+  function loadSeen() {
+    try {
+      var raw = localStorage.getItem(SEEN_KEY);
+      return raw ? JSON.parse(raw) : null;      // null = never recorded here
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveSeen(ids) {
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(ids)); } catch (e) { /* ignore */ }
   }
 
   /* ------------------------------------------------------------- alerts */
@@ -309,6 +330,9 @@
   }
 
   function clearFresh() {
+    // Only now are they recorded as seen — reloading without looking should
+    // show them again, not quietly swallow them.
+    saveSeen(knownIds || {});
     freshIds = {};
     el.banner.hidden = true;
     document.title = baseTitle;
@@ -348,15 +372,18 @@
           return b;
         });
 
-        // Anything whose id wasn't in the previous load is new. knownIds is
-        // null on the very first load, so opening the page stays silent.
-        var seen = knownIds;
+        // Anything whose id isn't in the seen set is new to you. On this
+        // browser's very first visit there's no set yet, so adopt what's
+        // already there silently rather than announcing the whole backlog.
+        var seen = knownIds || loadSeen();
         var arrivals = seen
           ? bookings.filter(function (b) { return !seen[b._name]; })
           : [];
 
         knownIds = {};
         bookings.forEach(function (b) { knownIds[b._name] = true; });
+
+        if (!seen) saveSeen(knownIds);   // first visit: start the clock here
 
         // announce() marks the arrivals fresh, so it has to run before the
         // cards are drawn or the highlight lands a render too late.
