@@ -62,20 +62,21 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 
 A separate app in `garage-log/`. Run `npm start` and open `http://localhost:3000/garage-log/`.
 
-- **Service log** for fluids (oil, brake fluid, trans, diff, coolant, PS), brakes, plugs, filters, alignment and mods, with product, cost and notes.
-- **Reminders** on mileage and time, whichever comes first, with an estimated date from your average monthly mileage. Intervals can be edited per car.
-- **Track days**: sessions, track distance, conditions, entry fee, best lap and personal bests per track.
-- **Tires**: tread depth per corner, heat cycles from track days, age warnings and front/rear wear differences.
-- Miles with 32nds or kilometres with mm; switching converts existing data. Everything is stored in `localStorage`.
+Four tabs:
+- **Home:** your car's mileage, what needs attention, and what's coming up. Reminders fire at whichever comes first: mileage or time.
+- **History:** every service and track day, newest first.
+- **Tires:** tread left on the current set, and old sets.
+- **Plans:** Free or Pro.
 
-## Subscription tiers
+Data is stored in the browser (`localStorage`). Miles or kilometres can be chosen in Settings (⚙).
 
-| Plan | Price | Adds |
+## Plans
+
+| Plan | Price | Includes |
 |---|---|---|
-| Street | Free | 1 car and all the core logging and reminders |
-| Paddock | $5/mo or $48/yr | Unlimited cars, track-day based intervals, tire wear charts and life projection, CSV/JSON export, browser alerts |
-| Pit Crew | $10/mo or $96/yr | Cost analytics (cost per mile and per track day), printable service history for resale, custom service items |
+| Free | $0 | One car, service and track day log, mileage and time reminders, tire tread tracking |
+| Pro | $5/month or $48/year | Unlimited cars, reminders by number of track days, tire miles-left estimate, spending totals |
 
-New subscribers get a 14-day trial. Users can cancel (access lasts to the end of the period), resume, change plans and switch between monthly and yearly billing.
+Pro starts with a 14-day free trial and can be canceled any time.
 
-**Billing is demo-only.** Plans activate locally and no payment is taken or collected. Before charging anyone, replace `startCheckout()` in `garage-log/app.js` with a call to a backend that creates a checkout session with your payment provider, and set the plan from the provider's webhook on the server, not in the browser.
+**Billing is demo-only.** No payment is taken or collected. Before charging anyone, replace `startCheckout()` in `garage-log/app.js` with a call to a backend that creates a checkout session with your payment provider, and set the plan from the provider's webhook on the server, not in the browser.

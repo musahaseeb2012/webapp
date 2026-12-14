@@ -1,273 +1,169 @@
-/* Redline Log — service log for performance cars.
- * Everything is stored in localStorage. Subscriptions run in demo mode:
+/* Redline Log — a simple service log for performance cars.
+ * Data is stored in this browser (localStorage). Billing is demo-only:
  * see startCheckout() for where a real payment provider plugs in. */
 'use strict';
 
-(() => {
-    const STORE_KEY = 'redline-log-v1';
+{
+    const KEY = 'redline-log-v1';
     const DAY = 86400000;
     const KM_PER_MI = 1.609344;
     const MM_PER_32ND = 0.79375;
 
-    /* ------------------------------------------------------------------ */
-    /* Catalog                                                             */
-    /* ------------------------------------------------------------------ */
-
-    // Default intervals are in miles; converted when the garage uses km.
-    // trackDays = "due after this many track days" (Paddock plan and up).
-    const SERVICE_TYPES = [
-        { id: 'engine_oil', name: 'Engine oil & filter', fluid: true, miles: 5000, months: 6, trackDays: 3 },
-        { id: 'brake_fluid', name: 'Brake fluid flush', fluid: true, miles: 0, months: 12, trackDays: 2 },
-        { id: 'trans_fluid', name: 'Transmission fluid', fluid: true, miles: 30000, months: 36, trackDays: 8 },
-        { id: 'diff_fluid', name: 'Differential fluid', fluid: true, miles: 30000, months: 36, trackDays: 6 },
-        { id: 'coolant', name: 'Coolant', fluid: true, miles: 50000, months: 60, trackDays: 0 },
-        { id: 'ps_fluid', name: 'Power steering fluid', fluid: true, miles: 50000, months: 48, trackDays: 0 },
-        { id: 'brake_pads', name: 'Brake pads', miles: 0, months: 0, trackDays: 5 },
-        { id: 'rotors', name: 'Brake rotors', miles: 0, months: 0, trackDays: 0 },
-        { id: 'spark_plugs', name: 'Spark plugs', miles: 30000, months: 48, trackDays: 0 },
-        { id: 'air_filter', name: 'Engine air filter', miles: 15000, months: 24, trackDays: 0 },
-        { id: 'alignment', name: 'Alignment', miles: 12000, months: 12, trackDays: 4 },
-        { id: 'nut_bolt', name: 'Nut & bolt inspection', miles: 0, months: 0, trackDays: 1 },
-        { id: 'other', name: 'Other / modification', miles: 0, months: 0, trackDays: 0 },
+    // Default reminder intervals (miles, months, track days). 0 = off.
+    const TYPES = [
+        { id: 'engine_oil', name: 'Oil change', icon: '🛢', miles: 5000, months: 6, trackDays: 3 },
+        { id: 'brake_fluid', name: 'Brake fluid', icon: '🔴', miles: 0, months: 12, trackDays: 2 },
+        { id: 'brake_pads', name: 'Brake pads', icon: '🛑', miles: 0, months: 0, trackDays: 5 },
+        { id: 'trans_fluid', name: 'Transmission fluid', icon: '⚙', miles: 30000, months: 36, trackDays: 8 },
+        { id: 'diff_fluid', name: 'Differential fluid', icon: '⚙', miles: 30000, months: 36, trackDays: 6 },
+        { id: 'coolant', name: 'Coolant', icon: '💧', miles: 50000, months: 60, trackDays: 0 },
+        { id: 'alignment', name: 'Alignment', icon: '📐', miles: 12000, months: 12, trackDays: 4 },
+        { id: 'other', name: 'Other', icon: '🔧', miles: 0, months: 0, trackDays: 0 },
     ];
+    // Names for items saved by the earlier version of the app.
+    const OLD_NAMES = { ps_fluid: 'Power steering fluid', rotors: 'Brake rotors', spark_plugs: 'Spark plugs', air_filter: 'Air filter', nut_bolt: 'Nut & bolt check' };
 
-    const TIRE_CATEGORIES = ['Street', '200TW', 'R-compound', 'Slick', 'Winter'];
-    const CONDITIONS = ['Dry', 'Damp', 'Wet', 'Mixed'];
-
-    const PLANS = {
-        free: { id: 'free', rank: 0, name: 'Street', monthly: 0, yearly: 0, tagline: 'Keep one car healthy.' },
-        pro: { id: 'pro', rank: 1, name: 'Paddock', monthly: 5, yearly: 48, tagline: 'For drivers who track regularly.' },
-        crew: { id: 'crew', rank: 2, name: 'Pit Crew', monthly: 10, yearly: 96, tagline: 'Full ownership costs and resale-ready records.' },
-    };
-
-    const FEATURES = {
-        unlimitedCars: { plan: 'pro', label: 'Unlimited cars' },
-        trackIntervals: { plan: 'pro', label: 'Track-day based service intervals' },
-        tireProjection: { plan: 'pro', label: 'Tire wear charts & remaining-life projection' },
-        export: { plan: 'pro', label: 'CSV & JSON export' },
-        notifications: { plan: 'pro', label: 'Browser alerts for overdue service' },
-        analytics: { plan: 'crew', label: 'Cost analytics & cost per mile' },
-        report: { plan: 'crew', label: 'Printable service history for resale' },
-        customTypes: { plan: 'crew', label: 'Custom service items & intervals' },
-    };
-
+    const PRO = { monthly: 5, yearly: 48 };
+    const PRO_FEATURES = [
+        'Unlimited cars',
+        'Reminders by number of track days',
+        'Tire life estimate (miles left)',
+        'Spending totals',
+    ];
     const FREE_FEATURES = [
-        '1 car',
-        'Service log for fluids, brakes & parts',
-        'Mileage and time-based reminders',
-        'Track day log with best laps',
-        'Tire tread depth tracking',
-        'JSON backup restore',
+        'One car',
+        'Service and track day log',
+        'Reminders by mileage and time',
+        'Tire tread tracking',
     ];
 
-    /* ------------------------------------------------------------------ */
-    /* State                                                               */
-    /* ------------------------------------------------------------------ */
+    /* ---------- State ---------- */
 
-    function defaultState() {
-        return {
-            version: 1,
-            settings: { unit: 'mi', currency: '$', activeCarId: null, notifications: false },
-            subscription: { plan: 'free', cycle: 'monthly', status: 'active', trialEnds: null, periodEnd: null, hadTrial: false },
-            cars: [],
-            services: [],
-            trackDays: [],
-            tireSets: [],
-            intervals: {},
-            customTypes: [],
-        };
-    }
+    const fresh = () => ({
+        version: 2,
+        settings: { unit: 'mi', currency: '$', activeCarId: null },
+        subscription: { plan: 'free', cycle: 'monthly', status: 'active', trialEnds: null, periodEnd: null, hadTrial: false },
+        cars: [], services: [], trackDays: [], tireSets: [], intervals: {},
+    });
 
-    function load() {
-        try {
-            const raw = localStorage.getItem(STORE_KEY);
-            if (raw) return normalize(JSON.parse(raw));
-        } catch (e) {
-            console.warn('Could not read saved data', e);
-        }
-        return defaultState();
-    }
-
-    function normalize(s) {
-        const d = defaultState();
-        return Object.assign(d, s, {
+    function migrate(s) {
+        const d = fresh();
+        const out = Object.assign(d, s, {
             settings: Object.assign(d.settings, s.settings),
             subscription: Object.assign(d.subscription, s.subscription),
         });
+        if (out.subscription.plan !== 'free') out.subscription.plan = 'pro';
+        for (const t of out.tireSets) {
+            for (const m of t.measurements || []) {
+                if (m.depth == null) {
+                    const v = ['fl', 'fr', 'rl', 'rr'].map(k => m[k]).filter(x => x != null && !isNaN(x));
+                    m.depth = v.length ? Math.min(...v) : null;
+                }
+            }
+        }
+        out.version = 2;
+        return out;
     }
 
-    let state = load();
-    const ui = { view: 'dashboard', billingCycle: 'yearly', serviceFilter: 'all', trackYear: 'all' };
+    let state;
+    try {
+        const raw = localStorage.getItem(KEY);
+        state = raw ? migrate(JSON.parse(raw)) : fresh();
+    } catch (e) {
+        state = fresh();
+    }
+
+    const ui = { view: 'home', filter: 'all' };
 
     function save() {
-        try {
-            localStorage.setItem(STORE_KEY, JSON.stringify(state));
-        } catch (e) {
-            toast('Could not save — browser storage is full or blocked.');
-        }
+        try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast('Could not save in this browser'); }
     }
 
+    /* ---------- Helpers ---------- */
+
+    const $ = s => document.querySelector(s);
     const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+    const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const num = v => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
+    const sum = a => a.reduce((x, y) => x + (Number(y) || 0), 0);
+    const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+    const fmt = (n, d = 0) => (n == null || isNaN(n) ? '—' : Number(n).toLocaleString(undefined, { maximumFractionDigits: d }));
+    const money = n => state.settings.currency + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    const unit = () => state.settings.unit;
+    const dist = n => `${fmt(n)} ${unit()}`;
+    const isMm = () => unit() === 'km';
+    const depth = d => (d == null ? '—' : isMm() ? `${fmt(d, 1)} mm` : `${fmt(d, 1)}/32″`);
 
-    /* ------------------------------------------------------------------ */
-    /* Helpers                                                             */
-    /* ------------------------------------------------------------------ */
-
-    const $ = (sel, root = document) => root.querySelector(sel);
-
-    function esc(v) {
-        return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    }
-
-    function num(v) {
-        if (v === '' || v == null) return null;
-        const n = Number(v);
-        return isNaN(n) ? null : n;
-    }
-
-    const sum = arr => arr.reduce((a, b) => a + (Number(b) || 0), 0);
-    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-    const roundTo = (v, step) => Math.round(v / step) * step;
-
-    function fmtNum(n, digits = 0) {
-        if (n == null || isNaN(n)) return '—';
-        return Number(n).toLocaleString(undefined, { maximumFractionDigits: digits });
-    }
-
-    function fmtMoney(n) {
-        if (n == null || isNaN(n)) return '—';
-        return state.settings.currency + Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-
-    const distU = () => state.settings.unit;
-    const fmtDist = n => `${fmtNum(n)} ${distU()}`;
-    const depthIsMm = () => state.settings.unit === 'km';
-    const depthU = () => (depthIsMm() ? 'mm' : '/32″');
-    const fmtDepth = d => (d == null || isNaN(d) ? '—' : depthIsMm() ? `${fmtNum(d, 1)} mm` : `${fmtNum(d, 1)}/32″`);
-
-    function isoDate(d) {
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    }
-    const todayStr = () => isoDate(new Date());
-    const parseDate = s => new Date(s + 'T00:00:00');
-    const daysBetween = (a, b) => Math.round((parseDate(b) - parseDate(a)) / DAY);
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const today = () => iso(new Date());
+    const parse = s => new Date(s + 'T00:00:00');
+    const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / DAY);
+    const shift = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+    const date = s => (s ? parse(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
+    const dateTs = ts => new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
     function addMonths(s, n) {
-        const d = parseDate(s);
+        const d = parse(s);
         const day = d.getDate();
         d.setMonth(d.getMonth() + n);
         if (d.getDate() < day) d.setDate(0);
-        return isoDate(d);
+        return iso(d);
     }
 
-    function shiftDays(n) {
-        const d = new Date();
-        d.setDate(d.getDate() + n);
-        return isoDate(d);
-    }
-
-    const fmtDate = s => (s ? parseDate(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
-    const fmtTs = ts => new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-
-    function relDays(days) {
+    function span(days) {
         days = Math.round(days);
-        if (days <= 0) return 'today';
-        if (days === 1) return '1 day';
+        if (days <= 1) return days <= 0 ? 'today' : '1 day';
         if (days < 14) return `${days} days`;
         if (days < 60) return `${Math.round(days / 7)} weeks`;
         if (days < 730) return `${Math.round(days / 30.44)} months`;
-        return `${fmtNum(days / 365.25, 1)} years`;
-    }
-
-    function parseLap(s) {
-        if (!s) return null;
-        const parts = String(s).trim().split(':');
-        if (parts.length > 2 || parts.some(p => p === '' || isNaN(Number(p)))) return null;
-        return parts.length === 2 ? Number(parts[0]) * 60 + Number(parts[1]) : Number(parts[0]);
+        return `${fmt(days / 365.25, 1)} years`;
     }
 
     function toast(msg) {
-        const el = $('#toast');
-        el.textContent = msg;
-        el.classList.add('show');
-        clearTimeout(toast.t);
-        toast.t = setTimeout(() => el.classList.remove('show'), 2600);
+        const t = $('#toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(toast.timer);
+        toast.timer = setTimeout(() => t.classList.remove('show'), 2400);
     }
 
-    function download(name, text, type) {
-        const url = URL.createObjectURL(new Blob([text], { type }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
-
-    const STATUS_RANK = { overdue: 3, soon: 2, unknown: 1, ok: 0 };
-    const worst = list => list.reduce((w, s) => (STATUS_RANK[s] > STATUS_RANK[w] ? s : w), 'ok');
-    const STATUS_LABEL = { overdue: 'Overdue', soon: 'Due soon', ok: 'OK', unknown: 'No record' };
-
-    /* ------------------------------------------------------------------ */
-    /* Subscription                                                        */
-    /* ------------------------------------------------------------------ */
+    /* ---------- Subscription ---------- */
 
     function addPeriod(ts, cycle) {
         const d = new Date(ts);
-        if (cycle === 'yearly') d.setFullYear(d.getFullYear() + 1);
-        else d.setMonth(d.getMonth() + 1);
+        if (cycle === 'yearly') d.setFullYear(d.getFullYear() + 1); else d.setMonth(d.getMonth() + 1);
         return d.getTime();
     }
 
-    function refreshSubscription() {
+    function isPro() {
         const s = state.subscription;
-        if (s.plan === 'free') return;
+        if (s.plan !== 'pro') return false;
         const now = Date.now();
-        let changed = false;
-        if (s.status === 'canceled' && s.periodEnd && now > s.periodEnd) {
+        if (s.status === 'canceled' && now > s.periodEnd) {
             Object.assign(s, { plan: 'free', status: 'active', trialEnds: null, periodEnd: null });
-            changed = true;
-        } else if (s.status === 'trialing' && s.trialEnds && now > s.trialEnds) {
-            s.status = 'active';
-            s.periodEnd = addPeriod(s.trialEnds, s.cycle);
-            changed = true;
+            save();
+            return false;
         }
-        if (s.status === 'active' && s.periodEnd && now > s.periodEnd) {
+        if (s.status === 'trialing' && now > s.trialEnds) { s.status = 'active'; save(); }
+        if (s.status === 'active' && now > s.periodEnd) {
             while (now > s.periodEnd) s.periodEnd = addPeriod(s.periodEnd, s.cycle);
-            changed = true;
+            save();
         }
-        if (changed) save();
+        return true;
     }
-
-    function plan() {
-        refreshSubscription();
-        return PLANS[state.subscription.plan] || PLANS.free;
-    }
-
-    const has = feature => plan().rank >= PLANS[FEATURES[feature].plan].rank;
-
-    function requireFeature(feature) {
-        if (has(feature)) return true;
-        openUpgrade(feature);
-        return false;
-    }
-
-    const canAddCar = () => has('unlimitedCars') || state.cars.length < 1;
 
     /**
-     * DEMO checkout. Nothing is charged and no payment details are collected.
-     * To go live, replace the body with a call to your backend that creates a
-     * checkout session with your payment provider (e.g. Stripe Checkout) and
-     * redirects to it; then set state.subscription from your webhook/API.
+     * DEMO checkout: nothing is charged and no payment details are collected.
+     * To go live, call your backend here to create a checkout session with a
+     * payment provider (e.g. Stripe Checkout), redirect to it, and set the plan
+     * from the provider's webhook on your server.
      */
-    function startCheckout(planId, cycle) {
+    function startCheckout(cycle) {
         const s = state.subscription;
         const now = Date.now();
         const trial = !s.hadTrial;
         Object.assign(s, {
-            plan: planId,
-            cycle,
+            plan: 'pro', cycle,
             status: trial ? 'trialing' : 'active',
             trialEnds: trial ? now + 14 * DAY : null,
             periodEnd: trial ? now + 14 * DAY : addPeriod(now, cycle),
@@ -277,988 +173,520 @@
         return trial;
     }
 
-    function changePlan(planId, cycle) {
-        const s = state.subscription;
-        if (s.plan === 'free') return startCheckout(planId, cycle);
-        s.plan = planId;
-        s.cycle = cycle;
-        if (s.status === 'canceled') s.status = s.trialEnds && Date.now() < s.trialEnds ? 'trialing' : 'active';
-        save();
+    function needPro(what) {
+        if (isPro()) return true;
+        openModal({
+            title: 'A Pro feature',
+            body: `<p><b>${esc(what)}</b> is part of Pro.</p>
+                <ul style="padding-left:20px" class="muted">${PRO_FEATURES.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
+                <p class="small muted">${state.settings.currency}${PRO.monthly}/month or ${state.settings.currency}${PRO.yearly}/year.${state.subscription.hadTrial ? '' : ' Try it free for 14 days.'}</p>`,
+            submit: 'See plans',
+            onSubmit: () => { setTimeout(() => go('plans')); },
+        });
         return false;
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Domain                                                              */
-    /* ------------------------------------------------------------------ */
+    /* ---------- Cars, reminders, tires ---------- */
 
     const carById = id => state.cars.find(c => c.id === id);
-
     function activeCar() {
-        let car = carById(state.settings.activeCarId);
-        if (!car && state.cars.length) {
-            car = state.cars[0];
-            state.settings.activeCarId = car.id;
-        }
-        return car || null;
+        let c = carById(state.settings.activeCarId);
+        if (!c && state.cars.length) { c = state.cars[0]; state.settings.activeCarId = c.id; }
+        return c || null;
     }
+    const carName = c => c.name || [c.year, c.make, c.model].filter(Boolean).join(' ');
+    const canAddCar = () => isPro() || state.cars.length < 1;
 
-    const carLabel = c => (c ? c.name || [c.year, c.make, c.model].filter(Boolean).join(' ') : '');
-    const carSpec = c => [c.year, c.make, c.model, c.trim].filter(Boolean).join(' ');
-
-    function recordOdo(car, odo, date) {
-        if (odo == null || isNaN(odo)) return;
+    function setOdo(car, odo, when) {
+        if (odo == null) return;
         car.odoLog = car.odoLog || [];
-        car.odoLog.push({ date: date || todayStr(), odo });
+        car.odoLog.push({ date: when || today(), odo });
         if (odo > (car.odometer || 0)) car.odometer = odo;
     }
 
-    /** Average distance per day, from the lowest and highest odometer readings we know of. */
-    function distPerDay(car) {
-        const log = (car.odoLog || []).filter(e => e.odo != null);
+    function perDay(car) {
+        const log = car.odoLog || [];
         if (log.length < 2) return null;
         let lo = log[0], hi = log[0];
-        for (const e of log) {
-            if (e.odo < lo.odo) lo = e;
-            if (e.odo > hi.odo) hi = e;
-        }
+        for (const e of log) { if (e.odo < lo.odo) lo = e; if (e.odo > hi.odo) hi = e; }
         const days = daysBetween(lo.date, hi.date);
-        if (days < 14) return null;
-        const r = (hi.odo - lo.odo) / days;
-        return r > 0 ? r : null;
+        return days >= 14 && hi.odo > lo.odo ? (hi.odo - lo.odo) / days : null;
     }
 
-    const allTypes = () => SERVICE_TYPES.concat(state.customTypes || []);
-    const typeById = id => allTypes().find(t => t.id === id) || { id, name: 'Removed item', miles: 0, months: 0, trackDays: 0 };
+    const typeOf = id => TYPES.find(t => t.id === id) || { id, name: OLD_NAMES[id] || 'Other', icon: '🔧', miles: 0, months: 0, trackDays: 0 };
 
-    function defaultInterval(t) {
-        const k = state.settings.unit === 'km' && !t.custom ? KM_PER_MI : 1;
-        return { miles: t.custom ? t.miles : roundTo(t.miles * k, 500), months: t.months, trackDays: t.trackDays };
+    function defaults(t) {
+        const k = unit() === 'km' ? KM_PER_MI : 1;
+        return { miles: Math.round((t.miles * k) / 500) * 500, months: t.months, trackDays: t.trackDays };
     }
+    const interval = (carId, typeId) => (state.intervals[carId] || {})[typeId] || defaults(typeOf(typeId));
 
-    function getInterval(carId, typeId) {
-        const o = (state.intervals[carId] || {})[typeId];
-        return o || defaultInterval(typeById(typeId));
-    }
-
-    function lastService(carId, typeId) {
+    function lastDone(carId, typeId) {
         let best = null;
         for (const s of state.services) {
-            if (s.carId !== carId || s.type !== typeId) continue;
-            if (!best || s.date > best.date || (s.date === best.date && (s.odometer || 0) > (best.odometer || 0))) best = s;
+            if (s.carId === carId && s.type === typeId && (!best || s.date > best.date || (s.date === best.date && s.odometer > best.odometer))) best = s;
         }
         return best;
     }
 
-    function computeReminders(car) {
+    const RANK = { overdue: 3, soon: 2, ok: 0 };
+
+    /** One entry per service type that has a reminder: status, a plain sentence, and how much of the interval is used. */
+    function reminders(car) {
+        const pro = isPro();
+        const rate = perDay(car);
         const out = [];
-        const trackOK = has('trackIntervals');
-        const rate = distPerDay(car);
-        const today = todayStr();
-
-        for (const t of allTypes()) {
-            const iv = getInterval(car.id, t.id);
-            const useTrack = trackOK && iv.trackDays > 0;
+        const untracked = [];
+        for (const t of TYPES) {
+            const iv = interval(car.id, t.id);
+            const useTrack = pro && iv.trackDays > 0;
             if (!iv.miles && !iv.months && !useTrack) continue;
+            const last = lastDone(car.id, t.id);
+            if (!last) { untracked.push(t); continue; }
 
-            const last = lastService(car.id, t.id);
-            if (!last) {
-                out.push({ type: t, status: 'unknown', parts: [], used: 0 });
-                continue;
-            }
-
-            const parts = [];
+            const checks = [];
             if (iv.miles && last.odometer != null) {
-                const due = last.odometer + iv.miles;
-                const left = due - car.odometer;
-                const used = (car.odometer - last.odometer) / iv.miles;
-                const status = left <= 0 ? 'overdue' : left <= Math.max(iv.miles * 0.1, distU() === 'km' ? 800 : 500) ? 'soon' : 'ok';
-                parts.push({
-                    status, used,
-                    text: left > 0 ? `${fmtDist(left)} left` : `${fmtDist(-left)} over`,
-                    sub: `at ${fmtNum(due)}${left > 0 && rate ? ` · ≈ ${relDays(left / rate)}` : ''}`,
+                const left = last.odometer + iv.miles - car.odometer;
+                checks.push({
+                    used: (car.odometer - last.odometer) / iv.miles,
+                    soon: left <= Math.max(iv.miles * 0.1, unit() === 'km' ? 800 : 500),
+                    text: left > 0 ? `Due in ${dist(left)}${rate ? ` (about ${span(left / rate)})` : ''}` : `Overdue by ${dist(-left)}`,
                 });
             }
             if (iv.months) {
                 const due = addMonths(last.date, iv.months);
-                const left = daysBetween(today, due);
+                const left = daysBetween(today(), due);
                 const total = Math.max(1, daysBetween(last.date, due));
-                const status = left <= 0 ? 'overdue' : left <= 30 ? 'soon' : 'ok';
-                parts.push({
-                    status, used: (total - left) / total,
-                    text: left > 0 ? `${relDays(left)} left` : left === 0 ? 'due today' : `${relDays(-left)} over`,
-                    sub: `by ${fmtDate(due)}`,
+                checks.push({
+                    used: (total - left) / total,
+                    soon: left <= 30,
+                    text: left > 0 ? `Due in ${span(left)}` : left === 0 ? 'Due today' : `Overdue by ${span(-left)}`,
                 });
             }
             if (useTrack) {
                 const count = state.trackDays.filter(d => d.carId === car.id && d.date > last.date).length;
                 const left = iv.trackDays - count;
-                const status = left <= 0 ? 'overdue' : left <= 1 ? 'soon' : 'ok';
-                parts.push({
-                    status, used: count / iv.trackDays,
-                    text: left > 0 ? `${left} track day${left === 1 ? '' : 's'} left` : left === 0 ? 'due before next event' : `${-left} track day${left === -1 ? '' : 's'} over`,
-                    sub: `${count} of ${iv.trackDays} since`,
+                checks.push({
+                    used: count / iv.trackDays,
+                    soon: left <= 1,
+                    text: left > 1 ? `Due in ${left} track days` : left === 1 ? 'Due after your next track day' : left === 0 ? 'Due before your next track day' : `Overdue by ${-left} track day${left === -1 ? '' : 's'}`,
                 });
             }
-            if (!parts.length) continue;
-            out.push({
-                type: t, last, parts,
-                status: worst(parts.map(p => p.status)),
-                used: Math.max(...parts.map(p => p.used)),
-            });
+            if (!checks.length) continue;
+            const top = checks.reduce((a, b) => (b.used > a.used ? b : a));
+            const status = top.used >= 1 ? 'overdue' : checks.some(c => c.soon) ? 'soon' : 'ok';
+            out.push({ type: t, last, status, used: top.used, text: status === 'soon' ? (checks.find(c => c.soon) || top).text : top.text });
         }
-        return out.sort((a, b) => STATUS_RANK[b.status] - STATUS_RANK[a.status] || b.used - a.used);
+        out.sort((a, b) => RANK[b.status] - RANK[a.status] || b.used - a.used);
+        return { list: out, untracked };
     }
-
-    /** Has any interval with a track-day component that free users can't see? */
-    const hasHiddenTrackIntervals = car =>
-        !has('trackIntervals') && state.trackDays.some(d => d.carId === car.id);
-
-    function sortedMeasurements(set) {
-        return (set.measurements || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.odo || 0) - (b.odo || 0)));
-    }
-
-    const cornerVals = m => ['fl', 'fr', 'rl', 'rr'].map(k => m[k]).filter(v => v != null && !isNaN(v));
 
     function tireInfo(set) {
-        const ms = sortedMeasurements(set);
-        const latest = ms[ms.length - 1] || null;
-        const corners = latest
-            ? { fl: latest.fl, fr: latest.fr, rl: latest.rl, rr: latest.rr }
-            : { fl: set.startDepth, fr: set.startDepth, rl: set.startDepth, rr: set.startDepth };
-        const vals = cornerVals(corners);
-        const minDepth = vals.length ? Math.min(...vals) : set.startDepth;
-        const car = carById(set.carId);
-
+        const ms = (set.measurements || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.odo - b.odo));
+        const latest = ms[ms.length - 1];
+        const now = latest && latest.depth != null ? latest.depth : set.startDepth;
+        const life = clamp((now - set.minDepth) / Math.max(0.1, set.startDepth - set.minDepth), 0, 1);
+        const margin = isMm() ? 1.6 : 2;
+        const status = now <= set.minDepth ? 'overdue' : now <= set.minDepth + margin || life <= 0.2 ? 'soon' : 'ok';
         const tds = state.trackDays.filter(d => d.tireSetId === set.id);
-        const heatCycles = sum(tds.map(d => d.sessions));
-        const trackDist = sum(tds.map(d => d.trackMiles));
-        const distOnSet = Math.max(0, (set.active && car ? car.odometer : latest ? latest.odo : set.installOdo) - set.installOdo);
-
-        const span = Math.max(0.1, set.startDepth - set.minDepth);
-        const lifeLeft = clamp((minDepth - set.minDepth) / span, 0, 1);
-        const soonMargin = depthIsMm() ? 1.6 : 2;
-        let status = minDepth <= set.minDepth ? 'overdue' : minDepth <= set.minDepth + soonMargin || lifeLeft <= 0.2 ? 'soon' : 'ok';
-        const ageYears = set.installDate ? daysBetween(set.installDate, todayStr()) / 365.25 : 0;
-        const aged = ageYears >= 5;
-        if (aged && status === 'ok') status = 'soon';
-
-        let projection = null;
-        if (set.active && latest && latest.odo > set.installOdo && set.startDepth > minDepth) {
-            const ratePerDist = (set.startDepth - minDepth) / (latest.odo - set.installOdo);
-            const remaining = Math.max(0, (minDepth - set.minDepth) / ratePerDist - (set.active && car ? Math.max(0, car.odometer - latest.odo) : 0));
-            const r = car ? distPerDay(car) : null;
-            projection = { ratePer1k: ratePerDist * 1000, remaining, eta: r ? remaining / r : null };
+        const car = carById(set.carId);
+        const onSet = Math.max(0, (set.active && car ? car.odometer : latest ? latest.odo : set.installOdo) - set.installOdo);
+        let left = null;
+        if (set.active && latest && latest.odo > set.installOdo && set.startDepth > now) {
+            const wearPerDist = (set.startDepth - now) / (latest.odo - set.installOdo);
+            left = Math.max(0, (now - set.minDepth) / wearPerDist - (car ? Math.max(0, car.odometer - latest.odo) : 0));
         }
-
-        const cornerStatus = {};
-        for (const k of ['fl', 'fr', 'rl', 'rr']) {
-            const v = corners[k];
-            cornerStatus[k] = v == null ? 'ok' : v <= set.minDepth ? 'overdue' : v <= set.minDepth + soonMargin ? 'soon' : 'ok';
-        }
-
-        const front = cornerVals({ fl: corners.fl, fr: corners.fr });
-        const rear = cornerVals({ rl: corners.rl, rr: corners.rr });
-        const imbalance = front.length && rear.length ? Math.abs(Math.min(...front) - Math.min(...rear)) : 0;
-
-        return { ms, latest, corners, cornerStatus, minDepth, status, lifeLeft, heatCycles, trackDist, trackDays: tds.length, distOnSet, projection, aged, ageYears, imbalance };
+        return { now, life, status, trackDays: tds.length, sessions: sum(tds.map(d => d.sessions)), onSet, left };
     }
 
-    function carTotals(carId, sinceDate) {
-        const inRange = d => !sinceDate || d >= sinceDate;
-        const services = state.services.filter(s => s.carId === carId && inRange(s.date));
-        const tracks = state.trackDays.filter(t => t.carId === carId && inRange(t.date));
-        const tires = state.tireSets.filter(t => t.carId === carId && inRange(t.installDate || ''));
-        return {
-            service: sum(services.map(s => s.cost)),
-            track: sum(tracks.map(t => t.cost)),
-            tireCost: sum(tires.map(t => t.cost)),
-            services, tracks, tireSets: tires,
-        };
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* Rendering                                                           */
-    /* ------------------------------------------------------------------ */
-
-    const VIEWS = {
-        dashboard: viewDashboard,
-        service: viewService,
-        track: viewTrack,
-        tires: viewTires,
-        garage: viewGarage,
-        analytics: viewAnalytics,
-        plans: viewPlans,
-        report: viewReport,
-    };
+    /* ---------- Views ---------- */
 
     function render() {
         const car = activeCar();
         const sel = $('#carSelect');
         sel.innerHTML = state.cars.length
-            ? state.cars.map(c => `<option value="${c.id}" ${car && c.id === car.id ? 'selected' : ''}>${esc(carLabel(c))}</option>`).join('') +
-              `<option value="__add">+ Add another car${canAddCar() ? '' : ' (Paddock)'}</option>`
-            : '<option value="">No cars yet</option>';
+            ? state.cars.map(c => `<option value="${esc(c.id)}" ${car && c.id === car.id ? 'selected' : ''}>${esc(carName(c))}</option>`).join('') + '<option value="__add">+ Add a car</option>'
+            : '<option value="">No car yet</option>';
         sel.disabled = !state.cars.length;
-
-        document.querySelectorAll('#nav button').forEach(b => {
-            b.classList.toggle('active', b.dataset.view === ui.view || (ui.view === 'report' && b.dataset.view === 'analytics'));
-            const lock = b.dataset.view === 'analytics' && !has('analytics');
-            const existing = b.querySelector('.lock');
-            if (lock && !existing) b.insertAdjacentHTML('beforeend', '<span class="lock">🔒</span>');
-            if (!lock && existing) existing.remove();
-        });
-
-        const p = plan();
-        const s = state.subscription;
-        $('#planChip').innerHTML = p.id === 'free'
-            ? `<strong>Street (free)</strong>Upgrade for track-aware intervals →`
-            : `<strong>${esc(p.name)}</strong>${s.status === 'trialing' ? `Trial ends ${fmtTs(s.trialEnds)}` : s.status === 'canceled' ? `Ends ${fmtTs(s.periodEnd)}` : `Renews ${fmtTs(s.periodEnd)}`}`;
-
-        $('#view').innerHTML = (VIEWS[ui.view] || viewDashboard)();
+        document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === ui.view));
+        $('#view').innerHTML = ({ home: viewHome, history: viewHistory, tires: viewTires, plans: viewPlans }[ui.view] || viewHome)();
     }
 
     function go(view) {
         ui.view = view;
+        try { if (location.hash.slice(1) !== view) history.replaceState(null, '', '#' + view); } catch (e) { /* hash not available */ }
         render();
         window.scrollTo(0, 0);
     }
 
-    function emptyGarage() {
-        return `<div class="panel empty">
-            <h2>Welcome to Redline Log</h2>
-            <p>Add your car to start tracking fluids, track days and tire wear.<br>Reminders fire on whichever comes first: mileage or time.</p>
-            <div class="row">
-                <button class="btn primary" data-action="addCar">Add your car</button>
-                <button class="btn" data-action="loadSample">Load a sample garage</button>
-            </div>
-        </div>`;
-    }
+    const welcome = () => `<div class="card empty">
+        <h1>Keep your car track-ready</h1>
+        <p>Log oil changes, brake fluid, track days and tires.<br>Redline Log tells you what's due next.</p>
+        <div class="row" style="justify-content:center">
+            <button class="btn red" data-action="addCar">Add my car</button>
+            <button class="btn" data-action="sample">Try with sample data</button>
+        </div>
+    </div>`;
 
-    function pageHead(title, sub, actions = '') {
-        return `<div class="page-head"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="row">${actions}</div></div>`;
-    }
-
-    /* ---------- Dashboard ---------- */
-
-    function viewDashboard() {
+    function viewHome() {
         const car = activeCar();
-        if (!car) return emptyGarage();
+        if (!car) return welcome();
+        const { list, untracked } = reminders(car);
+        const attention = list.filter(r => r.status !== 'ok');
+        const fine = list.filter(r => r.status === 'ok');
+        const tire = state.tireSets.find(t => t.carId === car.id && t.active);
+        const ti = tire && tireInfo(tire);
 
-        const reminders = computeReminders(car);
-        const tracked = reminders.filter(r => r.status !== 'unknown');
-        const untracked = reminders.filter(r => r.status === 'unknown');
-        const tires = state.tireSets.filter(t => t.carId === car.id && t.active).map(t => ({ set: t, info: tireInfo(t) }));
+        const row = (r, btn) => `<div class="item">
+            <div><div class="name">${esc(r.type.name)}</div><div class="when ${r.status}">${esc(r.text)}</div></div>
+            ${btn || `<button class="btn small" data-action="logService" data-type="${r.type.id}">Done ✓</button>`}
+            <div class="bar ${r.status}"><i style="width:${clamp(r.used, 0, 1) * 100}%"></i></div>
+        </div>`;
 
-        const statuses = tracked.map(r => r.status).concat(tires.map(t => t.info.status));
-        const overdue = statuses.filter(s => s === 'overdue').length;
-        const soon = statuses.filter(s => s === 'soon').length;
-        const yearStart = `${new Date().getFullYear()}-01-01`;
-        const totals = carTotals(car.id, yearStart);
-        const rate = distPerDay(car);
+        const attentionCard = attention.length
+            ? `<div class="card"><h2>Needs attention</h2>${attention.map(r => row(r)).join('')}</div>`
+            : list.length ? `<div class="card all-good"><div class="tick">✓</div><div><h2 style="margin:0">All good</h2><div class="muted">Nothing is due soon.</div></div></div>` : '';
 
-        const reminderRows = tracked.map(r => `
-            <div class="reminder">
-                <span class="dot ${r.status}" title="${STATUS_LABEL[r.status]}"></span>
-                <div>
-                    <div class="name">${esc(r.type.name)}</div>
-                    <div class="parts">${r.parts.map(p => `<span class="part ${p.status}"><b>${esc(p.text)}</b> <span>${esc(p.sub)}</span></span>`).join('')}</div>
-                    <div class="bar ${r.status}"><i style="width:${clamp(r.used, 0, 1) * 100}%"></i></div>
-                </div>
-                <button class="btn small" data-action="addService" data-type="${r.type.id}">Log</button>
-            </div>`).join('');
-
-        const untrackedBlock = untracked.length ? `
-            <details class="untracked" ${tracked.length ? '' : 'open'}>
-                <summary>${untracked.length} item${untracked.length === 1 ? '' : 's'} with intervals but no record yet — log the last time each was done to start the clock</summary>
-                <div class="chips">${untracked.map(r => `<button class="btn small" data-action="addService" data-type="${r.type.id}">+ ${esc(r.type.name)}</button>`).join('')}</div>
-            </details>` : '';
-
-        const trackHint = hasHiddenTrackIntervals(car)
-            ? `<div class="hint">🏁 Track days wear fluids and pads far faster than street miles. <a data-action="upgrade" data-feature="trackIntervals">Paddock</a> adds “every N track days” reminders alongside mileage and time.</div>`
+        const tireRow = ti && ti.status !== 'ok'
+            ? row({ type: { name: tire.name }, status: ti.status, used: 1 - ti.life, text: `${ti.status === 'overdue' ? 'Worn out' : 'Getting low'}: ${depth(ti.now)} left` },
+                '<button class="btn small" data-action="goto" data-view="tires">Check</button>')
             : '';
 
-        const tireRows = tires.length ? tires.map(({ set, info }) => `
-            <div class="reminder">
-                <span class="dot ${info.status}"></span>
-                <div>
-                    <div class="name">${esc(set.name)} <span class="badge">${esc(set.category)}</span></div>
-                    <div class="parts">
-                        <span class="part ${info.status}"><b>${fmtDepth(info.minDepth)}</b> <span>lowest corner · replace at ${fmtDepth(set.minDepth)}</span></span>
-                        <span class="part"><span>${fmtDist(info.distOnSet)} · ${info.heatCycles} heat cycles</span></span>
-                        ${info.aged ? `<span class="part soon"><b>${fmtNum(info.ageYears, 1)} yrs old</b></span>` : ''}
-                    </div>
-                    <div class="bar ${info.status}"><i style="width:${(1 - info.lifeLeft) * 100}%"></i></div>
-                </div>
-                <button class="btn small" data-action="measureTire" data-id="${set.id}">Measure</button>
-            </div>`).join('')
-            : `<p class="muted small">No active tire set. <a class="link" data-action="addTireSet">Add your current tires</a> to track tread wear.</p>`;
-
-        const recent = state.services.filter(s => s.carId === car.id).map(s => ({ date: s.date, html: `${esc(typeById(s.type).name)}${s.product ? ` <span class="muted">· ${esc(s.product)}</span>` : ''}` }))
-            .concat(state.trackDays.filter(t => t.carId === car.id).map(t => ({ date: t.date, html: `🏁 ${esc(t.track)}${t.bestLap ? ` <span class="muted mono">· ${esc(t.bestLap)}</span>` : ''}` })))
-            .sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 6);
-
+        const hasTrack = state.trackDays.some(d => d.carId === car.id);
         return `
             <div class="hero">
-                <div style="position:relative;z-index:1">
-                    <h1>${esc(carLabel(car))}</h1>
-                    <div class="sub">${esc(carSpec(car))}${rate ? ` · averaging ${fmtNum(rate * 30.44)} ${distU()}/month` : ''}</div>
-                </div>
-                <div class="odo">
-                    <div class="odo-value">${fmtNum(car.odometer)}<small>${distU()}</small></div>
-                    <button class="btn small" data-action="updateOdo">Update odometer</button>
-                </div>
-            </div>
-
-            <div class="tiles">
-                <div class="tile ${overdue ? 'over' : ''}"><div class="label">Overdue</div><div class="value">${overdue}</div></div>
-                <div class="tile ${soon ? 'soon' : ''}"><div class="label">Due soon</div><div class="value">${soon}</div></div>
-                <div class="tile"><div class="label">Track days ${new Date().getFullYear()}</div><div class="value">${totals.tracks.length}</div></div>
-                <div class="tile"><div class="label">Spent ${new Date().getFullYear()}</div><div class="value">${fmtMoney(totals.service + totals.track + totals.tireCost)}</div></div>
-            </div>
-
-            <div class="grid two">
-                <div class="panel">
-                    <div class="panel-head"><h2>Service reminders</h2><button class="link small" data-action="goto" data-view="garage">Edit intervals</button></div>
-                    ${reminderRows || (untracked.length ? '' : '<p class="muted small">No intervals set. Edit intervals in Garage.</p>')}
-                    ${untrackedBlock}
-                    ${trackHint}
-                </div>
-                <div class="grid" style="align-content:start">
-                    <div class="panel">
-                        <div class="panel-head"><h2>Tires</h2><button class="link small" data-action="goto" data-view="tires">All sets</button></div>
-                        ${tireRows}
-                    </div>
-                    <div class="panel">
-                        <div class="panel-head"><h2>Recent activity</h2></div>
-                        ${recent.length ? `<ul class="activity">${recent.map(r => `<li><span class="when">${fmtDate(r.date)}</span><span>${r.html}</span></li>`).join('')}</ul>` : '<p class="muted small">Nothing logged yet.</p>'}
-                    </div>
-                </div>
-            </div>`;
-    }
-
-    /* ---------- Service log ---------- */
-
-    function viewService() {
-        const car = activeCar();
-        if (!car) return emptyGarage();
-        const types = allTypes();
-        const usedTypes = new Set(state.services.filter(s => s.carId === car.id).map(s => s.type));
-        const rows = state.services
-            .filter(s => s.carId === car.id && (ui.serviceFilter === 'all' || (ui.serviceFilter === 'fluids' ? typeById(s.type).fluid : s.type === ui.serviceFilter)))
-            .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.odometer || 0) - (a.odometer || 0)));
-
-        const filterOpts = `<option value="all">All services</option><option value="fluids" ${ui.serviceFilter === 'fluids' ? 'selected' : ''}>Fluids only</option>` +
-            types.filter(t => usedTypes.has(t.id)).map(t => `<option value="${t.id}" ${ui.serviceFilter === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
-
-        return pageHead('Service log', `${esc(carLabel(car))} · every fluid change, part and fix`,
-            `${has('export') ? '' : '<span class="badge accent">CSV export: Paddock</span>'}<button class="btn" data-action="exportCsv">Export CSV</button><button class="btn primary" data-action="addService">+ Add service</button>`) + `
-            <div class="filters"><select data-change="serviceFilter" aria-label="Filter services">${filterOpts}</select></div>
-            <div class="panel">
-                ${rows.length ? `<div class="table-wrap"><table class="table">
-                    <thead><tr><th>Date</th><th class="num">Odometer</th><th>Service</th><th>Details</th><th class="num">Cost</th><th></th></tr></thead>
-                    <tbody>${rows.map(s => `<tr>
-                        <td>${fmtDate(s.date)}</td>
-                        <td class="num mono">${fmtNum(s.odometer)}</td>
-                        <td><b>${esc(typeById(s.type).name)}</b>${s.shop ? `<div class="muted small">${esc(s.shop)}</div>` : ''}</td>
-                        <td>${esc(s.product || '')}${s.notes ? `<div class="muted small">${esc(s.notes)}</div>` : ''}</td>
-                        <td class="num">${s.cost != null ? fmtMoney(s.cost) : '—'}</td>
-                        <td class="actions"><button class="btn small ghost" data-action="editService" data-id="${s.id}">Edit</button></td>
-                    </tr>`).join('')}</tbody>
-                    <tfoot><tr><td colspan="4">${rows.length} record${rows.length === 1 ? '' : 's'}</td><td class="num">${fmtMoney(sum(rows.map(r => r.cost)))}</td><td></td></tr></tfoot>
-                </table></div>` : `<div class="empty"><h2>No services logged</h2><p>Start with your last oil change and brake fluid flush.</p><div class="row"><button class="btn primary" data-action="addService">+ Add service</button></div></div>`}
-            </div>`;
-    }
-
-    /* ---------- Track days ---------- */
-
-    function viewTrack() {
-        const car = activeCar();
-        if (!car) return emptyGarage();
-        const all = state.trackDays.filter(t => t.carId === car.id);
-        const years = [...new Set(all.map(t => t.date.slice(0, 4)))].sort().reverse();
-        const list = all.filter(t => ui.trackYear === 'all' || t.date.startsWith(ui.trackYear)).sort((a, b) => (a.date < b.date ? 1 : -1));
-
-        const bests = {};
-        for (const t of all) {
-            const secs = parseLap(t.bestLap);
-            if (secs == null) continue;
-            const key = t.track.trim().toLowerCase();
-            if (!bests[key] || secs < bests[key].secs) bests[key] = { secs, lap: t.bestLap, track: t.track, date: t.date, count: 0 };
-        }
-        for (const t of all) {
-            const key = t.track.trim().toLowerCase();
-            if (bests[key]) bests[key].count++;
-        }
-
-        const cards = list.map(t => {
-            const d = parseDate(t.date);
-            const tire = state.tireSets.find(s => s.id === t.tireSetId);
-            const isPb = bests[t.track.trim().toLowerCase()] && bests[t.track.trim().toLowerCase()].lap === t.bestLap && parseLap(t.bestLap) != null;
-            return `<div class="panel td-card">
-                <div class="td-date"><div class="m">${d.toLocaleDateString(undefined, { month: 'short' })}</div><div class="d">${d.getDate()}</div><div class="y">${d.getFullYear()}</div></div>
                 <div>
-                    <h3>${esc(t.track)} ${t.organizer ? `<span class="muted small">· ${esc(t.organizer)}</span>` : ''} ${isPb ? '<span class="badge accent">PB</span>' : ''}</h3>
-                    <div class="stats">
-                        ${t.bestLap ? `<span>Best <b class="mono">${esc(t.bestLap)}</b></span>` : ''}
-                        <span><b>${fmtNum(t.sessions)}</b> sessions</span>
-                        ${t.trackMiles ? `<span><b>${fmtNum(t.trackMiles, 1)}</b> track ${distU()}</span>` : ''}
-                        <span>${esc(t.conditions || 'Dry')}</span>
-                        ${tire ? `<span>on ${esc(tire.name)}</span>` : ''}
-                        ${t.cost ? `<span>${fmtMoney(t.cost)}</span>` : ''}
-                    </div>
-                    ${t.notes ? `<p class="small" style="margin-top:8px">${esc(t.notes)}</p>` : ''}
+                    <h1>${esc(carName(car))}</h1>
+                    <div class="odo">${fmt(car.odometer)}<span>${unit()}</span></div>
                 </div>
-                <div class="row"><button class="btn small ghost" data-action="editTrack" data-id="${t.id}">Edit</button></div>
-            </div>`;
-        }).join('');
-
-        const bestRows = Object.values(bests).sort((a, b) => b.count - a.count);
-
-        return pageHead('Track days', `${esc(carLabel(car))} · sessions, laps and what they cost the car`, `<button class="btn primary" data-action="addTrack">+ Add track day</button>`) + `
-            <div class="tiles">
-                <div class="tile"><div class="label">Track days</div><div class="value">${list.length}</div></div>
-                <div class="tile"><div class="label">Sessions</div><div class="value">${fmtNum(sum(list.map(t => t.sessions)))}</div></div>
-                <div class="tile"><div class="label">Track ${distU()}</div><div class="value">${fmtNum(sum(list.map(t => t.trackMiles)))}</div></div>
-                <div class="tile"><div class="label">Entry fees</div><div class="value">${fmtMoney(sum(list.map(t => t.cost)))}</div></div>
+                <div class="row">
+                    <button class="btn" data-action="mileage">Update mileage</button>
+                    <button class="btn red" data-action="quickLog">+ Log</button>
+                </div>
             </div>
-            <div class="grid two">
-                <div>
-                    ${years.length > 1 ? `<div class="filters"><select data-change="trackYear" aria-label="Season"><option value="all">All seasons</option>${years.map(y => `<option ${ui.trackYear === y ? 'selected' : ''}>${y}</option>`).join('')}</select></div>` : ''}
-                    <div class="list">${cards || `<div class="panel empty"><h2>No track days yet</h2><p>Log events to track sessions, best laps and wear on fluids and tires.</p></div>`}</div>
-                </div>
-                <div class="panel" style="align-self:start">
-                    <div class="panel-head"><h2>Personal bests</h2></div>
-                    ${bestRows.length ? `<table class="table"><thead><tr><th>Track</th><th class="num">Best</th><th class="num">Visits</th></tr></thead><tbody>
-                        ${bestRows.map(b => `<tr><td>${esc(b.track)}<div class="muted small">${fmtDate(b.date)}</div></td><td class="num mono">${esc(b.lap)}</td><td class="num">${b.count}</td></tr>`).join('')}
-                    </tbody></table>` : '<p class="muted small">Add a best lap (e.g. 1:42.318) to see PBs per track.</p>'}
-                </div>
-            </div>`;
+            ${attentionCard}
+            ${tireRow ? `<div class="card"><h2>Tires</h2>${tireRow}</div>` : ''}
+            ${fine.length ? `<div class="card"><div class="row between"><h2>Coming up</h2><button class="link" data-action="editReminders">Change reminders</button></div>${fine.map(r => row(r)).join('')}</div>` : ''}
+            ${untracked.length ? `<div class="card"><h2>Start tracking</h2><p class="muted small">When did you last do these? Log them once and reminders start.</p>
+                <div class="chips">${untracked.map(t => `<button class="btn small" data-action="logService" data-type="${t.id}">+ ${esc(t.name)}</button>`).join('')}</div>
+                ${fine.length ? '' : '<p style="margin-top:12px"><button class="link" data-action="editReminders">Change reminders</button></p>'}</div>` : ''}
+            ${hasTrack && !isPro() ? `<div class="hint">🏁 Track days wear out brake fluid and oil fast. <button class="link" data-action="goto" data-view="plans">Pro</button> adds reminders like “brake fluid every 2 track days”.</div>` : ''}`;
     }
 
-    /* ---------- Tires ---------- */
+    function viewHistory() {
+        const car = activeCar();
+        if (!car) return welcome();
+        const items = state.services.filter(s => s.carId === car.id).map(s => ({ kind: 'service', d: s }))
+            .concat(state.trackDays.filter(t => t.carId === car.id).map(t => ({ kind: 'track', d: t })))
+            .filter(x => ui.filter === 'all' || x.kind === ui.filter)
+            .sort((a, b) => (a.d.date < b.d.date ? 1 : a.d.date > b.d.date ? -1 : 0));
 
-    function tireChart(set, info) {
-        const pts = [{ x: 0, y: set.startDepth }].concat(info.ms.map(m => ({ x: m.odo - set.installOdo, y: Math.min(...cornerVals(m)) }))).filter(p => !isNaN(p.y) && isFinite(p.y));
-        const W = 340, H = 150, L = 34, R = 10, T = 10, B = 24;
-        let maxX = Math.max(1, ...pts.map(p => p.x));
-        const projEnd = info.projection ? info.distOnSet + info.projection.remaining : null;
-        if (projEnd && projEnd < maxX * 4) maxX = Math.max(maxX, projEnd);
-        const maxY = Math.max(set.startDepth, ...pts.map(p => p.y));
-        const sx = x => L + (x / maxX) * (W - L - R);
-        const sy = y => T + (1 - y / maxY) * (H - T - B);
-        const ticksY = [0, maxY / 2, maxY].map(v => `<line class="grid-line" x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}"/><text x="${L - 6}" y="${sy(v) + 4}" text-anchor="end">${fmtNum(v, 1)}</text>`).join('');
-        const ticksX = [0, maxX / 2, maxX].map(v => `<text x="${sx(v)}" y="${H - 8}" text-anchor="middle">${fmtNum(v)} ${distU()}</text>`).join('');
-        const line = pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.x)},${sy(p.y)}`).join(' ');
-        const last = pts[pts.length - 1];
-        const proj = projEnd && projEnd < maxX * 1.01 ? `<path class="proj" d="M${sx(last.x)},${sy(last.y)} L${sx(projEnd)},${sy(set.minDepth)}"/>` : '';
-        return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tread depth by distance on this set">
-            ${ticksY}${ticksX}
-            <line class="min-line" x1="${L}" x2="${W - R}" y1="${sy(set.minDepth)}" y2="${sy(set.minDepth)}"/>
-            <path class="series" d="${line}"/>${proj}
-            ${pts.map(p => `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="3.5"/>`).join('')}
-        </svg>`;
+        const year = String(new Date().getFullYear());
+        const allCost = state.services.filter(s => s.carId === car.id).map(s => s.cost).concat(state.trackDays.filter(t => t.carId === car.id).map(t => t.cost));
+        const yearCost = state.services.filter(s => s.carId === car.id && s.date.startsWith(year)).map(s => s.cost)
+            .concat(state.trackDays.filter(t => t.carId === car.id && t.date.startsWith(year)).map(t => t.cost));
+        const trackCount = state.trackDays.filter(t => t.carId === car.id && t.date.startsWith(year)).length;
+
+        const totals = isPro()
+            ? `<div class="totals"><div><span class="muted small">Spent in ${year}</span><b>${money(sum(yearCost))}</b></div><div><span class="muted small">Spent all time</span><b>${money(sum(allCost))}</b></div><div><span class="muted small">Track days in ${year}</span><b>${trackCount}</b></div></div>`
+            : `<div class="locked"><span>💰 See how much you spend each year</span><button class="btn small red" data-action="goto" data-view="plans">Get Pro</button></div><div style="height:16px"></div>`;
+
+        const entry = x => {
+            const d = x.d;
+            const title = x.kind === 'track' ? d.track : typeOf(d.type).name;
+            const sub = x.kind === 'track'
+                ? [date(d.date), d.sessions ? `${d.sessions} sessions` : '', d.bestLap ? `best ${d.bestLap}` : ''].filter(Boolean).join(' · ')
+                : [date(d.date), d.odometer != null ? dist(d.odometer) : ''].filter(Boolean).join(' · ');
+            return `<div class="entry">
+                <div class="ico ${x.kind}">${x.kind === 'track' ? '🏁' : typeOf(d.type).icon}</div>
+                <div><div class="title">${esc(title)}</div><div class="muted small">${esc(sub)}</div>${d.notes ? `<div class="small">${esc(d.notes)}</div>` : ''}</div>
+                <div class="cost">${d.cost ? `<div>${money(d.cost)}</div>` : ''}<button class="link small" data-action="${x.kind === 'track' ? 'editTrack' : 'editService'}" data-id="${esc(d.id)}">Edit</button></div>
+            </div>`;
+        };
+
+        const f = (id, label) => `<button class="${ui.filter === id ? 'on' : ''}" data-action="filter" data-f="${id}">${label}</button>`;
+        return `${totals}
+            <div class="row between" style="margin-bottom:12px">
+                <div class="filters" style="margin:0">${f('all', 'All')}${f('service', 'Services')}${f('track', 'Track days')}</div>
+                <button class="btn red" data-action="quickLog">+ Log</button>
+            </div>
+            <div class="card">${items.length ? items.map(entry).join('') : '<p class="muted">Nothing logged yet.</p>'}</div>`;
     }
 
     function viewTires() {
         const car = activeCar();
-        if (!car) return emptyGarage();
-        const sets = state.tireSets.filter(t => t.carId === car.id).sort((a, b) => (b.active - a.active) || (a.installDate < b.installDate ? 1 : -1));
+        if (!car) return welcome();
+        const sets = state.tireSets.filter(t => t.carId === car.id);
+        const cur = sets.find(t => t.active);
+        const old = sets.filter(t => !t.active);
 
-        const cards = sets.map(set => {
-            const info = tireInfo(set);
-            const corner = (k, label) => `<div class="corner ${info.cornerStatus[k]}"><div class="pos">${label}</div><div class="val">${fmtDepth(info.corners[k])}</div></div>`;
-            const proj = info.projection
-                ? `<div class="stats" style="margin-top:10px">
-                        <span>Wear <b>${fmtDepth(info.projection.ratePer1k)}</b> per 1,000 ${distU()}</span>
-                        <span>≈ <b>${fmtDist(info.projection.remaining)}</b> left${info.projection.eta ? ` (${relDays(info.projection.eta)})` : ''}</span>
-                   </div>${tireChart(set, info)}`
-                : `<p class="muted small" style="margin-top:10px">Add a measurement after some driving to project remaining life.</p>`;
-            const projBlock = !set.active ? '' : has('tireProjection') ? proj
-                : `<div class="locked"><div class="blur">${info.projection ? proj : `<div class="stats"><span>Wear <b>0.8/32″</b> per 1,000 ${distU()}</span><span>≈ <b>3,400 ${distU()}</b> left</span></div><svg class="chart" viewBox="0 0 560 120"><path class="series" d="M44,20 L200,50 L380,80"/></svg>`}</div>
-                    <div class="unlock"><b>Wear rate & remaining life</b><button class="btn small primary" data-action="upgrade" data-feature="tireProjection">Unlock with Paddock</button></div></div>`;
-            return `<div class="panel tire-card">
-                <div class="panel-head">
-                    <div><h2>${esc(set.name)}</h2><div class="muted small">${esc(set.category)}${set.size ? ` · ${esc(set.size)}` : ''} · installed ${fmtDate(set.installDate)} at ${fmtNum(set.installOdo)} ${distU()}</div></div>
-                    <span class="badge ${set.active ? info.status : ''}">${set.active ? STATUS_LABEL[info.status] : 'Retired'}</span>
-                </div>
-                <div class="corners">
-                    ${corner('fl', 'Front left')}<div class="car-outline" aria-hidden="true"></div>${corner('fr', 'Front right')}
-                    ${corner('rl', 'Rear left')}${corner('rr', 'Rear right')}
-                </div>
-                <div class="life"><span class="muted">Life</span><div class="bar ${info.status}"><i style="width:${info.lifeLeft * 100}%"></i></div><b>${Math.round(info.lifeLeft * 100)}%</b></div>
-                <div class="stats" style="margin-top:8px">
-                    <span><b>${fmtDist(info.distOnSet)}</b> on set</span>
-                    <span><b>${info.trackDays}</b> track days</span>
-                    <span><b>${info.heatCycles}</b> heat cycles</span>
-                    ${info.imbalance >= (depthIsMm() ? 1.6 : 2) ? `<span class="badge soon">Front/rear differ by ${fmtDepth(info.imbalance)}</span>` : ''}
-                    ${info.aged ? `<span class="badge soon">${fmtNum(info.ageYears, 1)} years old</span>` : ''}
-                </div>
-                ${projBlock}
-                <div class="row" style="margin-top:14px">
-                    ${set.active ? `<button class="btn small primary" data-action="measureTire" data-id="${set.id}">+ Measurement</button>` : ''}
-                    <button class="btn small" data-action="editTireSet" data-id="${set.id}">Edit</button>
-                    <button class="btn small ghost" data-action="toggleTireActive" data-id="${set.id}">${set.active ? 'Retire set' : 'Mount again'}</button>
-                </div>
-            </div>`;
-        }).join('');
-
-        return pageHead('Tires', `${esc(carLabel(car))} · tread depth per corner, heat cycles and replacement timing`, `<button class="btn primary" data-action="addTireSet">+ Add tire set</button>`) +
-            (cards ? `<div class="grid cards">${cards}</div>` : `<div class="panel empty"><h2>No tire sets</h2><p>Add your street and track sets. Assign a set to each track day to count heat cycles.</p><div class="row"><button class="btn primary" data-action="addTireSet">+ Add tire set</button></div></div>`);
-    }
-
-    /* ---------- Garage & settings ---------- */
-
-    function viewGarage() {
-        const car = activeCar();
-        const carCards = state.cars.map(c => {
-            const r = computeReminders(c).filter(x => x.status !== 'unknown');
-            const o = r.filter(x => x.status === 'overdue').length;
-            const s = r.filter(x => x.status === 'soon').length;
-            return `<div class="panel car-card ${car && c.id === car.id ? 'active' : ''}">
-                <div class="panel-head"><div><h2>${esc(carLabel(c))}</h2><div class="muted small">${esc(carSpec(c))}</div></div>
-                ${o ? `<span class="badge overdue">${o} overdue</span>` : s ? `<span class="badge soon">${s} soon</span>` : '<span class="badge ok">All good</span>'}</div>
-                <div class="stats"><span><b class="mono">${fmtNum(c.odometer)}</b> ${distU()}</span><span><b>${state.services.filter(x => x.carId === c.id).length}</b> services</span><span><b>${state.trackDays.filter(x => x.carId === c.id).length}</b> track days</span></div>
-                <div class="row" style="margin-top:14px">
-                    ${car && c.id === car.id ? '<span class="badge accent">Selected</span>' : `<button class="btn small" data-action="selectCar" data-id="${c.id}">Select</button>`}
-                    <button class="btn small ghost" data-action="editCar" data-id="${c.id}">Edit</button>
-                </div>
-            </div>`;
-        }).join('');
-
-        const trackOK = has('trackIntervals');
-        const customOK = has('customTypes');
-        const intervalRows = car ? allTypes().map(t => {
-            const iv = getInterval(car.id, t.id);
-            const def = defaultInterval(t);
-            const changed = k => (iv[k] || 0) !== (def[k] || 0) ? 'changed' : '';
-            return `<tr data-type="${t.id}">
-                <td>${esc(t.name)}${t.custom ? ' <span class="badge">custom</span>' : ''}</td>
-                <td class="num"><input type="number" min="0" step="100" data-interval="miles" value="${iv.miles || ''}" placeholder="—" class="${changed('miles')}" aria-label="${esc(t.name)} ${distU()}"></td>
-                <td class="num"><input type="number" min="0" step="1" data-interval="months" value="${iv.months || ''}" placeholder="—" class="${changed('months')}" aria-label="${esc(t.name)} months"></td>
-                <td class="num"><input type="number" min="0" step="1" data-interval="trackDays" value="${iv.trackDays || ''}" placeholder="—" class="${changed('trackDays')}" ${trackOK ? '' : 'disabled'} aria-label="${esc(t.name)} track days"></td>
-                <td class="actions">${t.custom ? `<button class="btn small ghost danger" data-action="deleteCustomType" data-id="${t.id}">Remove</button>` : ''}</td>
-            </tr>`;
-        }).join('') : '';
-
-        const s = state.settings;
-        return pageHead('Garage', 'Your cars, service intervals and app settings',
-            `<button class="btn primary" data-action="addCar">+ Add car${canAddCar() ? '' : ' 🔒'}</button>`) + `
-            ${state.cars.length ? `<div class="grid cards">${carCards}</div>` : emptyGarage()}
-
-            ${car ? `<div class="panel" style="margin-top:18px">
-                <div class="panel-head">
-                    <div><h2>Service intervals · ${esc(carLabel(car))}</h2><p class="muted small">Reminders fire at whichever comes first. Leave blank to disable a trigger.</p></div>
-                    <div class="row"><button class="btn small ghost" data-action="resetIntervals">Reset to defaults</button>
-                    <button class="btn small" data-action="addCustomType">+ Custom item${customOK ? '' : ' 🔒'}</button></div>
-                </div>
-                <div class="table-wrap"><table class="table interval-table">
-                    <thead><tr><th>Item</th><th class="num">Every ${distU()}</th><th class="num">Every months</th><th class="num">Every track days${trackOK ? '' : ' 🔒'}</th><th></th></tr></thead>
-                    <tbody>${intervalRows}</tbody>
-                </table></div>
-                ${trackOK ? '' : `<div class="hint">Track-day intervals (e.g. brake fluid every 2 events, oil every 3) are part of <a data-action="upgrade" data-feature="trackIntervals">Paddock</a>.</div>`}
-            </div>` : ''}
-
-            <div class="panel" style="margin-top:18px">
-                <div class="panel-head"><h2>Settings & data</h2></div>
-                <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
-                    <label class="field"><span>Units</span>
-                        <select data-change="unit"><option value="mi" ${s.unit === 'mi' ? 'selected' : ''}>Miles · tread in 32nds</option><option value="km" ${s.unit === 'km' ? 'selected' : ''}>Kilometres · tread in mm</option></select></label>
-                    <label class="field"><span>Currency symbol</span><input data-change="currency" value="${esc(s.currency)}" maxlength="3"></label>
-                    <div class="field"><span>Overdue alerts ${has('notifications') ? '' : '🔒'}</span>
-                        <button class="btn" data-action="toggleNotifications">${s.notifications && has('notifications') ? 'Browser alerts on — turn off' : 'Enable browser alerts'}</button></div>
-                </div>
+        let main;
+        if (cur) {
+            const i = tireInfo(cur);
+            main = `<div class="card">
+                <div class="row between"><div><h2 style="margin:0">${esc(cur.name)}</h2><div class="muted small">On since ${date(cur.installDate)}</div></div>
+                <span class="pill ${i.status}">${{ ok: 'Good', soon: 'Getting low', overdue: 'Replace' }[i.status]}</span></div>
+                <div style="margin-top:16px" class="muted small">Tread left (lowest tire)</div>
+                <div class="depth">${depth(i.now)}</div>
+                <div class="life ${i.status}"><i style="width:${i.life * 100}%"></i></div>
+                <div class="stats"><span><b>${Math.round(i.life * 100)}%</b> life left</span><span><b>${dist(i.onSet)}</b> driven</span><span><b>${i.trackDays}</b> track days</span><span>Replace at <b>${depth(cur.minDepth)}</b></span></div>
+                ${isPro()
+                    ? `<p style="margin-top:12px">${i.left != null ? `About <b>${dist(i.left)}</b> left at your current wear rate.` : '<span class="muted small">Measure again after some driving to estimate how far they will last.</span>'}</p>`
+                    : `<div class="locked"><span>📉 How many ${unit()} are left on these tires?</span><button class="btn small red" data-action="goto" data-view="plans">Get Pro</button></div>`}
                 <div class="row" style="margin-top:16px">
-                    <button class="btn" data-action="exportJson">Export backup (JSON)${has('export') ? '' : ' 🔒'}</button>
-                    <button class="btn" data-action="importJson">Restore from backup</button>
-                    ${state.cars.length ? '' : '<button class="btn" data-action="loadSample">Load sample garage</button>'}
-                    <span class="spacer"></span>
-                    <button class="btn ghost danger" data-action="resetAll">Erase all data</button>
+                    <button class="btn red" data-action="measure" data-id="${esc(cur.id)}">Measure tread</button>
+                    <button class="btn ghost" data-action="editTires" data-id="${esc(cur.id)}">Edit</button>
                 </div>
             </div>`;
-    }
-
-    /* ---------- Analytics (Pit Crew) ---------- */
-
-    function analyticsBody(car) {
-        const t = carTotals(car.id);
-        const byCat = {};
-        for (const s of t.services) {
-            const name = typeById(s.type).name;
-            byCat[name] = (byCat[name] || 0) + (Number(s.cost) || 0);
+        } else {
+            main = `<div class="card empty"><h2>No tires added</h2><p>Add the tires on your car to track tread wear.</p></div>`;
         }
-        if (t.track) byCat['Track day entry fees'] = t.track;
-        if (t.tireCost) byCat['Tires'] = t.tireCost;
-        const cats = Object.entries(byCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-        const maxCat = Math.max(1, ...cats.map(c => c[1]));
-        const total = t.service + t.track + t.tireCost;
 
-        const odos = (car.odoLog || []).map(e => e.odo).concat(state.services.filter(s => s.carId === car.id).map(s => s.odometer)).filter(v => v != null);
-        const distLogged = odos.length ? car.odometer - Math.min(...odos) : 0;
-        const perDist = distLogged > 0 ? total / distLogged : null;
-        const perTrack = t.tracks.length ? (t.track + sum(t.services.filter(s => ['brake_pads', 'rotors', 'brake_fluid'].includes(s.type)).map(s => s.cost)) + t.tireCost) / t.tracks.length : null;
-
-        const months = [];
-        const now = new Date();
-        for (let i = 11; i >= 0; i--) {
-            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-            const key = isoDate(d).slice(0, 7);
-            const v = sum(t.services.filter(s => s.date.startsWith(key)).map(s => s.cost)) + sum(t.tracks.filter(x => x.date.startsWith(key)).map(x => x.cost)) + sum(t.tireSets.filter(x => (x.installDate || '').startsWith(key)).map(x => x.cost));
-            months.push({ label: d.toLocaleDateString(undefined, { month: 'short' }), v });
-        }
-        const maxM = Math.max(1, ...months.map(m => m.v));
-
-        return `
-            <div class="tiles">
-                <div class="tile"><div class="label">Total logged</div><div class="value">${fmtMoney(total)}</div></div>
-                <div class="tile"><div class="label">Cost per ${distU()}</div><div class="value">${perDist != null ? fmtMoney(perDist) : '—'}</div></div>
-                <div class="tile"><div class="label">Cost per track day</div><div class="value">${perTrack != null ? fmtMoney(perTrack) : '—'}</div></div>
-                <div class="tile"><div class="label">Last 12 months</div><div class="value">${fmtMoney(sum(months.map(m => m.v)))}</div></div>
-            </div>
-            <div class="grid two">
-                <div class="panel"><div class="panel-head"><h2>Where the money goes</h2></div>
-                    ${cats.length ? cats.map(([k, v]) => `<div class="hbar"><span>${esc(k)}</span><div class="track"><i style="width:${(v / maxCat) * 100}%"></i></div><span class="amt">${fmtMoney(v)}</span></div>`).join('') : '<p class="muted small">Add costs to services, track days and tires to see a breakdown.</p>'}
-                </div>
-                <div class="panel"><div class="panel-head"><h2>Monthly spend</h2></div>
-                    <div class="months">${months.map(m => `<div class="col" title="${esc(m.label)}: ${fmtMoney(m.v)}"><i style="height:${(m.v / maxM) * 100}%"></i><span>${esc(m.label)}</span></div>`).join('')}</div>
-                    <p class="muted small" style="margin-top:10px">Cost per track day includes entry fees, brake work and tire purchases, spread across events.</p>
-                </div>
-            </div>`;
-    }
-
-    function viewAnalytics() {
-        const car = activeCar();
-        if (!car) return emptyGarage();
-        const head = pageHead('Costs', `${esc(carLabel(car))} · what it really costs to run`,
-            `<button class="btn" data-action="openReport">Service report${has('report') ? '' : ' 🔒'}</button>`);
-        if (has('analytics')) return head + analyticsBody(car);
-        return head + `<div class="locked"><div class="blur">${analyticsBody(car)}</div>
-            <div class="unlock"><h2>Cost analytics is a Pit Crew feature</h2><p class="muted">Cost per ${distU()}, cost per track day, category breakdown and monthly spend.</p>
-            <button class="btn primary" data-action="upgrade" data-feature="analytics">See Pit Crew</button></div></div>`;
-    }
-
-    /* ---------- Report (Pit Crew) ---------- */
-
-    function viewReport() {
-        const car = activeCar();
-        if (!car) return emptyGarage();
-        if (!has('report')) { ui.view = 'analytics'; return viewAnalytics(); }
-        const services = state.services.filter(s => s.carId === car.id).sort((a, b) => (a.date < b.date ? -1 : 1));
-        const tracks = state.trackDays.filter(t => t.carId === car.id);
-        const fluids = SERVICE_TYPES.filter(t => t.fluid).map(t => ({ t, last: lastService(car.id, t.id) }));
-        return `<div class="report">
-            <div class="row no-print" style="margin-bottom:16px"><button class="btn ghost" data-action="goto" data-view="analytics">← Back</button><span class="spacer"></span><button class="btn primary" data-action="print">Print / save as PDF</button></div>
-            <h1>${esc(carLabel(car))} — Service history</h1>
-            <div class="muted">${esc(carSpec(car))}${car.vin ? ` · VIN ${esc(car.vin)}` : ''} · generated ${fmtDate(todayStr())}</div>
-            <div class="meta">
-                <div class="tile"><div class="label">Odometer</div><div class="value">${fmtDist(car.odometer)}</div></div>
-                <div class="tile"><div class="label">Service records</div><div class="value">${services.length}</div></div>
-                <div class="tile"><div class="label">Track days</div><div class="value">${tracks.length}</div></div>
-                <div class="tile"><div class="label">Documented spend</div><div class="value">${fmtMoney(sum(services.map(s => s.cost)))}</div></div>
-            </div>
-            <div class="panel" style="margin-bottom:18px"><h2 style="margin-bottom:10px">Fluids — last changed</h2>
-                <table class="table"><tbody>${fluids.map(f => `<tr><td>${esc(f.t.name)}</td><td>${f.last ? fmtDate(f.last.date) : '<span class="muted">No record</span>'}</td><td class="num">${f.last ? fmtDist(f.last.odometer) : ''}</td><td>${f.last ? esc(f.last.product || '') : ''}</td></tr>`).join('')}</tbody></table>
-            </div>
-            <div class="panel"><h2 style="margin-bottom:10px">Full log</h2>
-                <table class="table"><thead><tr><th>Date</th><th class="num">Odometer</th><th>Service</th><th>Details</th><th>By</th></tr></thead>
-                <tbody>${services.map(s => `<tr><td>${fmtDate(s.date)}</td><td class="num">${fmtNum(s.odometer)}</td><td>${esc(typeById(s.type).name)}</td><td>${esc(s.product || '')}${s.notes ? ` — ${esc(s.notes)}` : ''}</td><td>${esc(s.shop || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No records.</td></tr>'}</tbody></table>
-            </div>
-        </div>`;
-    }
-
-    /* ---------- Plans ---------- */
-
-    function featureList(planId) {
-        if (planId === 'free') return FREE_FEATURES.map(f => `<li>${esc(f)}</li>`).join('');
-        const own = Object.values(FEATURES).filter(f => f.plan === planId).map(f => `<li>${esc(f.label)}</li>`).join('');
-        const inherit = planId === 'pro' ? '<li class="inherit">Everything in Street</li>' : '<li class="inherit">Everything in Paddock</li>';
-        return inherit + own;
+        return `${main}
+            <button class="btn wide" data-action="newTires">+ New set of tires</button>
+            ${old.length ? `<div class="card" style="margin-top:16px"><h2>Old sets</h2>${old.map(t => `<div class="entry"><div class="ico">⭕</div><div><div class="title">${esc(t.name)}</div><div class="muted small">${date(t.installDate)} · ${depth(tireInfo(t).now)} left</div></div><button class="link small" data-action="mount" data-id="${esc(t.id)}">Put back on</button></div>`).join('')}</div>` : ''}`;
     }
 
     function viewPlans() {
-        const cur = plan();
+        const pro = isPro();
         const s = state.subscription;
-        const cycle = ui.billingCycle;
-        const cards = Object.values(PLANS).map(p => {
-            const price = cycle === 'yearly' ? p.yearly / 12 : p.monthly;
-            const isCur = p.id === cur.id;
-            let btn;
-            if (isCur) btn = `<button class="btn" disabled>Current plan</button>`;
-            else if (p.id === 'free') btn = `<button class="btn ghost" data-action="cancelSub">Downgrade to Street</button>`;
-            else if (p.rank > cur.rank) btn = `<button class="btn primary" data-action="checkout" data-plan="${p.id}">${s.hadTrial || cur.id !== 'free' ? 'Upgrade' : 'Start 14-day free trial'}</button>`;
-            else btn = `<button class="btn" data-action="checkout" data-plan="${p.id}">Switch to ${esc(p.name)}</button>`;
-            return `<div class="panel plan ${p.id === 'pro' ? 'featured' : ''}">
-                <div class="row"><h2>${esc(p.name)}</h2>${p.id === 'pro' ? '<span class="badge accent">Most popular</span>' : ''}${isCur ? '<span class="badge ok">Your plan</span>' : ''}</div>
-                <p class="muted small">${esc(p.tagline)}</p>
-                <div class="price">${p.monthly ? `${state.settings.currency}${fmtNum(price, 2)}<small> / month</small>` : 'Free'}</div>
-                <div class="muted small" style="margin-top:-10px">${p.monthly ? (cycle === 'yearly' ? `Billed ${state.settings.currency}${p.yearly} yearly — save ${Math.round((1 - p.yearly / (p.monthly * 12)) * 100)}%` : 'Billed monthly') : 'Forever'}</div>
-                <ul>${featureList(p.id)}</ul>
-                ${btn}
-            </div>`;
-        }).join('');
-
-        const statusText = {
-            trialing: `Free trial — ends ${fmtTs(s.trialEnds)}, then ${state.settings.currency}${s.cycle === 'yearly' ? cur.yearly + '/year' : cur.monthly + '/month'}`,
-            active: `Active — renews ${fmtTs(s.periodEnd)} (${s.cycle})`,
-            canceled: `Canceled — access until ${fmtTs(s.periodEnd)}, then back to Street`,
-        }[s.status];
-
-        const manage = cur.id !== 'free' ? `<div class="panel sub-panel" style="margin-bottom:18px">
-            <div><h2>${esc(cur.name)} subscription</h2><p class="muted small">${esc(statusText || '')}</p></div>
-            <div class="row">
-                ${s.status === 'canceled' ? '<button class="btn primary" data-action="resumeSub">Resume subscription</button>' : '<button class="btn ghost danger" data-action="cancelSub">Cancel subscription</button>'}
-                ${s.status !== 'canceled' ? `<button class="btn" data-action="switchCycle">Switch to ${s.cycle === 'yearly' ? 'monthly' : 'yearly'} billing</button>` : ''}
+        const c = state.settings.currency;
+        const status = !pro ? '' : s.status === 'trialing' ? `Free trial until ${dateTs(s.trialEnds)}` : s.status === 'canceled' ? `Canceled — Pro until ${dateTs(s.periodEnd)}` : `Renews ${dateTs(s.periodEnd)} (${s.cycle})`;
+        return `
+            ${pro ? `<div class="card row between"><div><h2 style="margin:0">You're on Pro</h2><div class="muted">${esc(status)}</div></div>
+                ${s.status === 'canceled' ? '<button class="btn red" data-action="resume">Keep Pro</button>' : '<button class="btn ghost" data-action="cancel">Cancel</button>'}</div>` : ''}
+            <div class="plans">
+                <div class="card plan">
+                    <h2 style="margin:0">Free</h2>
+                    <div class="price">${c}0</div>
+                    <ul>${FREE_FEATURES.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
+                    <button class="btn" disabled>${pro ? 'Included' : 'Your plan'}</button>
+                </div>
+                <div class="card plan pro">
+                    <div class="row between"><h2 style="margin:0">Pro</h2><span class="pill pro">Best for track days</span></div>
+                    <div class="price">${c}${PRO.monthly}<small> / month</small></div>
+                    <div class="muted small" style="margin-top:-6px">or ${c}${PRO.yearly} a year (save 20%)</div>
+                    <ul><li>Everything in Free</li>${PRO_FEATURES.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
+                    ${pro ? '<button class="btn" disabled>Your plan</button>' : `
+                        <button class="btn red" data-action="buy" data-cycle="monthly">${s.hadTrial ? `Get Pro — ${c}${PRO.monthly}/month` : 'Start 14-day free trial'}</button>
+                        <button class="btn ghost" data-action="buy" data-cycle="yearly">Or pay yearly — ${c}${PRO.yearly}</button>`}
+                </div>
             </div>
-        </div>` : '';
-
-        return pageHead('Plans', 'The free plan covers one car end to end. Upgrade when you start tracking more.',
-            `<div class="cycle-toggle" role="group" aria-label="Billing period"><button class="${cycle === 'monthly' ? 'on' : ''}" data-action="setCycle" data-cycle="monthly">Monthly</button><button class="${cycle === 'yearly' ? 'on' : ''}" data-action="setCycle" data-cycle="yearly">Yearly · save 20%</button></div>`) +
-            manage + `<div class="plans">${cards}</div>
-            <div class="demo-note"><b>Demo billing.</b> Subscriptions in this build activate locally and no payment is taken or collected. Connect a payment provider in <code>startCheckout()</code> in <code>app.js</code> before charging customers.</div>`;
+            <p class="note">Demo billing: no payment is taken or collected. Cancel any time; your data is always kept.</p>`;
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Modals & forms                                                      */
-    /* ------------------------------------------------------------------ */
+    /* ---------- Modals ---------- */
 
-    function openModal({ title, body, submitLabel = 'Save', onSubmit, wide, extraFooter = '' }) {
-        const root = $('#modalRoot');
-        root.innerHTML = `<div class="modal-backdrop">
-            <div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-                <form>
-                    <header><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Close">×</button></header>
-                    <div class="modal-body">${body}</div>
-                    ${onSubmit ? `<footer>${extraFooter}<span class="spacer"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary" type="submit">${esc(submitLabel)}</button></footer>` : ''}
-                </form>
-            </div>
-        </div>`;
-        const form = $('form', root);
+    function openModal({ title, body, submit = 'Save', onSubmit, extra = '' }) {
+        $('#modalRoot').innerHTML = `<div class="backdrop"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><form>
+            <header><h2>${esc(title)}</h2><button type="button" class="close" data-close aria-label="Close">×</button></header>
+            <div class="body">${body}</div>
+            ${onSubmit ? `<footer>${extra}<button class="btn red" type="submit">${esc(submit)}</button></footer>` : ''}
+        </form></div></div>`;
+        const form = $('#modalRoot form');
         form.addEventListener('submit', e => {
             e.preventDefault();
-            const data = Object.fromEntries(new FormData(form));
-            if (onSubmit(data, form) !== false) closeModal();
+            if (onSubmit(Object.fromEntries(new FormData(form))) !== false) closeModal();
         });
-        const first = form.querySelector('input:not([type=hidden]), select, textarea');
+        const first = form.querySelector('input, select');
         if (first) setTimeout(() => first.focus(), 30);
     }
-
-    function closeModal() {
-        $('#modalRoot').innerHTML = '';
-    }
-
-    const field = (label, input, extra = '') => `<label class="field" ${extra}><span>${label}</span>${input}</label>`;
-    const opt = (value, label, selected) => `<option value="${esc(value)}" ${selected ? 'selected' : ''}>${esc(label)}</option>`;
-
-    function confirmModal(title, message, label, onYes) {
-        openModal({ title, body: `<p>${message}</p>`, submitLabel: label, onSubmit: () => { onYes(); } });
-    }
-
-    /* ---------- Car ---------- */
+    const closeModal = () => { $('#modalRoot').innerHTML = ''; };
+    const field = (label, input) => `<label class="f"><span>${label}</span>${input}</label>`;
+    const confirmBox = (title, text, label, yes) => openModal({ title, body: `<p>${text}</p>`, submit: label, onSubmit: () => { yes(); } });
 
     function carForm(car) {
         const c = car || {};
         openModal({
-            title: car ? 'Edit car' : 'Add a car',
-            body: `
-                ${field('Nickname', `<input name="name" value="${esc(c.name || '')}" placeholder="e.g. Track Miata" maxlength="60">`)}
-                <div class="fields-2">
+            title: car ? 'Edit car' : 'Add your car',
+            body: `${field('Name', `<input name="name" value="${esc(c.name || '')}" placeholder="e.g. Track Miata" maxlength="40">`)}
+                <div class="two">
+                    ${field('Make', `<input name="make" value="${esc(c.make || '')}" required maxlength="30">`)}
+                    ${field('Model', `<input name="model" value="${esc(c.model || '')}" required maxlength="30">`)}
                     ${field('Year', `<input name="year" type="number" min="1900" max="2100" value="${esc(c.year || '')}">`)}
-                    ${field('Make', `<input name="make" value="${esc(c.make || '')}" required maxlength="40">`)}
-                    ${field('Model', `<input name="model" value="${esc(c.model || '')}" required maxlength="40">`)}
-                    ${field('Trim / spec', `<input name="trim" value="${esc(c.trim || '')}" placeholder="e.g. Club, 6MT" maxlength="40">`)}
-                    ${field(`Current odometer (${distU()})`, `<input name="odometer" type="number" min="0" value="${esc(c.odometer != null ? c.odometer : '')}" required>`)}
-                    ${field('VIN (optional, shown on report)', `<input name="vin" value="${esc(c.vin || '')}" maxlength="20">`)}
+                    ${field(`Mileage (${unit()})`, `<input name="odo" type="number" min="0" value="${esc(c.odometer != null ? c.odometer : '')}" required>`)}
                 </div>`,
-            extraFooter: car ? `<button type="button" class="btn ghost danger" data-action="deleteCar" data-id="${car.id}">Delete car</button>` : '',
+            extra: car ? `<button type="button" class="btn ghost" data-action="deleteCar" data-id="${esc(car.id)}">Delete</button>` : '',
             onSubmit: d => {
-                const odo = num(d.odometer);
+                const odo = num(d.odo) || 0;
+                const fields = { name: d.name.trim(), make: d.make.trim(), model: d.model.trim(), year: num(d.year) };
                 if (car) {
-                    Object.assign(car, { name: d.name.trim(), year: num(d.year), make: d.make.trim(), model: d.model.trim(), trim: d.trim.trim(), vin: d.vin.trim() });
-                    if (odo != null && odo !== car.odometer) { car.odometer = odo; recordOdo(car, odo); }
+                    Object.assign(car, fields);
+                    if (odo !== car.odometer) { car.odometer = odo; setOdo(car, odo); }
                 } else {
-                    const nc = { id: uid(), name: d.name.trim(), year: num(d.year), make: d.make.trim(), model: d.model.trim(), trim: d.trim.trim(), vin: d.vin.trim(), odometer: odo || 0, odoLog: [] };
-                    recordOdo(nc, odo || 0);
-                    state.cars.push(nc);
-                    state.settings.activeCarId = nc.id;
+                    const n = Object.assign({ id: uid(), odometer: odo, odoLog: [] }, fields);
+                    setOdo(n, odo);
+                    state.cars.push(n);
+                    state.settings.activeCarId = n.id;
                 }
-                save();
-                render();
-                toast(car ? 'Car updated' : 'Car added — now log your last services');
+                save(); render();
+                toast(car ? 'Car saved' : 'Car added');
             },
         });
     }
 
-    /* ---------- Service ---------- */
-
-    function serviceForm(svc, presetType) {
+    function serviceForm(rec, type) {
         const car = activeCar();
-        if (!car) return carForm();
-        const s = svc || { date: todayStr(), odometer: car.odometer, type: presetType || 'engine_oil' };
-        const typeOpts = allTypes().map(t => opt(t.id, t.name, t.id === s.type)).join('');
+        const s = rec || { date: today(), odometer: car.odometer, type: type || 'engine_oil' };
+        const known = TYPES.some(t => t.id === s.type);
         openModal({
-            title: svc ? 'Edit service' : 'Log a service',
-            body: `
-                ${field('Service', `<select name="type" required>${typeOpts}</select>`)}
-                <div class="fields-2">
-                    ${field('Date', `<input name="date" type="date" value="${esc(s.date)}" max="${shiftDays(1)}" required>`)}
-                    ${field(`Odometer (${distU()})`, `<input name="odometer" type="number" min="0" value="${esc(s.odometer != null ? s.odometer : '')}" required>`)}
+            title: rec ? 'Edit service' : 'Log a service',
+            body: `${field('What did you do?', `<select name="type">${TYPES.map(t => `<option value="${t.id}" ${t.id === s.type ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}${known ? '' : `<option value="${esc(s.type)}" selected>${esc(typeOf(s.type).name)}</option>`}</select>`)}
+                <div class="two">
+                    ${field('Date', `<input name="date" type="date" value="${esc(s.date)}" required>`)}
+                    ${field(`Mileage (${unit()})`, `<input name="odo" type="number" min="0" value="${esc(s.odometer != null ? s.odometer : '')}" required>`)}
                 </div>
-                ${field('Product / spec', `<input name="product" value="${esc(s.product || '')}" placeholder="e.g. 5W-30 full synthetic, 4.8 qt · DOT 4 racing fluid" maxlength="120">`)}
-                <div class="fields-2">
-                    ${field('Done by', `<input name="shop" value="${esc(s.shop || '')}" placeholder="DIY or shop name" maxlength="60">`)}
-                    ${field(`Cost (${esc(state.settings.currency)})`, `<input name="cost" type="number" min="0" step="0.01" value="${esc(s.cost != null ? s.cost : '')}">`)}
-                </div>
-                ${field('Notes', `<textarea name="notes" maxlength="1000" placeholder="Observations, torque specs, what you found">${esc(s.notes || '')}</textarea>`)}`,
-            extraFooter: svc ? `<button type="button" class="btn ghost danger" data-action="deleteService" data-id="${svc.id}">Delete</button>` : '',
+                ${field(`Cost (${esc(state.settings.currency)}, optional)`, `<input name="cost" type="number" min="0" step="0.01" value="${esc(s.cost != null ? s.cost : '')}">`)}
+                ${field('Notes (optional)', `<textarea name="notes" maxlength="500" placeholder="Oil brand, parts, who did it">${esc([s.product, s.shop, s.notes].filter(Boolean).join(' · '))}</textarea>`)}`,
+            extra: rec ? `<button type="button" class="btn ghost" data-action="deleteService" data-id="${esc(rec.id)}">Delete</button>` : '',
             onSubmit: d => {
-                const rec = { type: d.type, date: d.date, odometer: num(d.odometer), product: d.product.trim(), shop: d.shop.trim(), cost: num(d.cost), notes: d.notes.trim() };
-                if (svc) Object.assign(svc, rec);
-                else state.services.push(Object.assign({ id: uid(), carId: car.id }, rec));
-                recordOdo(car, rec.odometer, rec.date);
-                save();
-                render();
-                toast(`${typeById(rec.type).name} saved`);
+                const v = { type: d.type, date: d.date, odometer: num(d.odo), cost: num(d.cost), notes: d.notes.trim(), product: '', shop: '' };
+                if (rec) Object.assign(rec, v); else state.services.push(Object.assign({ id: uid(), carId: car.id }, v));
+                setOdo(car, v.odometer, v.date);
+                save(); render();
+                toast(`${typeOf(v.type).name} saved`);
             },
         });
     }
 
-    /* ---------- Track day ---------- */
-
-    function trackForm(td) {
+    function trackForm(rec) {
         const car = activeCar();
-        if (!car) return carForm();
-        const activeTire = state.tireSets.find(t => t.carId === car.id && t.active);
-        const t = td || { date: todayStr(), sessions: 4, conditions: 'Dry', tireSetId: activeTire ? activeTire.id : '' };
-        const knownTracks = [...new Set(state.trackDays.map(x => x.track))];
-        const tireOpts = '<option value="">—</option>' + state.tireSets.filter(s => s.carId === car.id).map(s => opt(s.id, s.name + (s.active ? '' : ' (retired)'), s.id === t.tireSetId)).join('');
+        const t = rec || { date: today(), sessions: 4 };
+        const tracks = [...new Set(state.trackDays.map(x => x.track))];
         openModal({
-            title: td ? 'Edit track day' : 'Log a track day',
-            body: `
-                <div class="fields-2">
-                    ${field('Track', `<input name="track" list="trackList" value="${esc(t.track || '')}" required maxlength="80" placeholder="Circuit name"><datalist id="trackList">${knownTracks.map(k => `<option value="${esc(k)}">`).join('')}</datalist>`)}
+            title: rec ? 'Edit track day' : 'Log a track day',
+            body: `${field('Track', `<input name="track" list="tracks" value="${esc(t.track || '')}" required maxlength="60"><datalist id="tracks">${tracks.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`)}
+                <div class="two">
                     ${field('Date', `<input name="date" type="date" value="${esc(t.date)}" required>`)}
-                    ${field('Organizer / group', `<input name="organizer" value="${esc(t.organizer || '')}" maxlength="60" placeholder="e.g. HPDE Intermediate">`)}
-                    ${field('Conditions', `<select name="conditions">${CONDITIONS.map(c => opt(c, c, c === t.conditions)).join('')}</select>`)}
-                    ${field('Sessions', `<input name="sessions" type="number" min="0" max="30" value="${esc(t.sessions != null ? t.sessions : '')}" required>`)}
-                    ${field(`Track ${distU()} (approx.)`, `<input name="trackMiles" type="number" min="0" step="0.1" value="${esc(t.trackMiles != null ? t.trackMiles : '')}">`)}
-                    ${field('Best lap', `<input name="bestLap" value="${esc(t.bestLap || '')}" placeholder="1:42.318" pattern="^(\\d+:)?\\d{1,2}(\\.\\d+)?$" title="m:ss.sss">`)}
-                    ${field('Tires used', `<select name="tireSetId">${tireOpts}</select>`)}
-                    ${field(`Entry fee (${esc(state.settings.currency)})`, `<input name="cost" type="number" min="0" step="0.01" value="${esc(t.cost != null ? t.cost : '')}">`)}
+                    ${field('Sessions', `<input name="sessions" type="number" min="0" max="30" value="${esc(t.sessions != null ? t.sessions : '')}">`)}
+                    ${field('Best lap (optional)', `<input name="lap" value="${esc(t.bestLap || '')}" placeholder="1:42.3" maxlength="12">`)}
+                    ${field(`Cost (${esc(state.settings.currency)}, optional)`, `<input name="cost" type="number" min="0" step="0.01" value="${esc(t.cost != null ? t.cost : '')}">`)}
                 </div>
-                ${field('Notes', `<textarea name="notes" maxlength="1000" placeholder="Pressures, setup changes, what to work on">${esc(t.notes || '')}</textarea>`)}`,
-            extraFooter: td ? `<button type="button" class="btn ghost danger" data-action="deleteTrack" data-id="${td.id}">Delete</button>` : '',
+                ${field('Notes (optional)', `<textarea name="notes" maxlength="500" placeholder="Tire pressures, how the car felt">${esc(t.notes || '')}</textarea>`)}`,
+            extra: rec ? `<button type="button" class="btn ghost" data-action="deleteTrack" data-id="${esc(rec.id)}">Delete</button>` : '',
             onSubmit: d => {
-                const rec = { track: d.track.trim(), date: d.date, organizer: d.organizer.trim(), conditions: d.conditions, sessions: num(d.sessions) || 0, trackMiles: num(d.trackMiles), bestLap: d.bestLap.trim(), tireSetId: d.tireSetId || null, cost: num(d.cost), notes: d.notes.trim() };
-                if (td) Object.assign(td, rec);
-                else state.trackDays.push(Object.assign({ id: uid(), carId: car.id }, rec));
-                save();
-                render();
-                toast('Track day saved');
-                if (!td && !has('trackIntervals') && state.trackDays.filter(x => x.carId === car.id).length === 1) {
-                    setTimeout(() => toast('Tip: Paddock adds brake-fluid & oil reminders by track day count'), 2800);
+                const v = { track: d.track.trim(), date: d.date, sessions: num(d.sessions) || 0, bestLap: d.lap.trim(), cost: num(d.cost), notes: d.notes.trim() };
+                if (rec) Object.assign(rec, v);
+                else {
+                    const tire = state.tireSets.find(s => s.carId === car.id && s.active);
+                    state.trackDays.push(Object.assign({ id: uid(), carId: car.id, tireSetId: tire ? tire.id : null }, v));
                 }
+                save(); render();
+                toast('Track day saved');
             },
         });
     }
 
-    /* ---------- Tires ---------- */
-
-    function tireSetForm(set) {
+    function tireForm(set) {
         const car = activeCar();
-        if (!car) return carForm();
-        const s = set || { installDate: todayStr(), installOdo: car.odometer, startDepth: depthIsMm() ? 8 : 10, minDepth: depthIsMm() ? 2.4 : 3, category: '200TW', active: true };
+        const s = set || { installDate: today(), installOdo: car.odometer, startDepth: isMm() ? 8 : 10, minDepth: isMm() ? 2.4 : 3 };
+        const u = isMm() ? 'mm' : '32nds of an inch';
         openModal({
-            title: set ? 'Edit tire set' : 'Add a tire set',
-            body: `
-                ${field('Tire', `<input name="name" value="${esc(s.name || '')}" required maxlength="60" placeholder="Brand & model">`)}
-                <div class="fields-2">
-                    ${field('Category', `<select name="category">${TIRE_CATEGORIES.map(c => opt(c, c, c === s.category)).join('')}</select>`)}
-                    ${field('Size', `<input name="size" value="${esc(s.size || '')}" maxlength="40" placeholder="e.g. 225/45R17">`)}
-                    ${field('Installed on', `<input name="installDate" type="date" value="${esc(s.installDate)}" required>`)}
-                    ${field(`Odometer at install (${distU()})`, `<input name="installOdo" type="number" min="0" value="${esc(s.installOdo)}" required>`)}
-                    ${field(`New tread depth (${depthU()})`, `<input name="startDepth" type="number" min="0" step="0.1" value="${esc(s.startDepth)}" required>`)}
-                    ${field(`Replace at (${depthU()})`, `<input name="minDepth" type="number" min="0" step="0.1" value="${esc(s.minDepth)}" required>`)}
-                    ${field(`Cost for the set (${esc(state.settings.currency)})`, `<input name="cost" type="number" min="0" step="0.01" value="${esc(s.cost != null ? s.cost : '')}">`)}
-                </div>
-                ${set ? '' : `<label class="check"><input type="checkbox" name="active" checked> Currently mounted (retires other mounted sets)</label>`}`,
-            extraFooter: set ? `<button type="button" class="btn ghost danger" data-action="deleteTireSet" data-id="${set.id}">Delete</button>` : '',
+            title: set ? 'Edit tires' : 'New set of tires',
+            body: `${field('Tire name', `<input name="name" value="${esc(s.name || '')}" required maxlength="50" placeholder="Brand and model">`)}
+                <div class="two">
+                    ${field('Put on', `<input name="date" type="date" value="${esc(s.installDate)}" required>`)}
+                    ${field(`Mileage then (${unit()})`, `<input name="odo" type="number" min="0" value="${esc(s.installOdo)}" required>`)}
+                    ${field(`New tread (${u})`, `<input name="start" type="number" min="0" step="0.1" value="${esc(s.startDepth)}" required>`)}
+                    ${field(`Replace at (${u})`, `<input name="min" type="number" min="0" step="0.1" value="${esc(s.minDepth)}" required>`)}
+                </div>`,
+            extra: set ? `<button type="button" class="btn ghost" data-action="deleteTires" data-id="${esc(set.id)}">Delete</button>` : '',
             onSubmit: d => {
-                const rec = { name: d.name.trim(), category: d.category, size: d.size.trim(), installDate: d.installDate, installOdo: num(d.installOdo) || 0, startDepth: num(d.startDepth), minDepth: num(d.minDepth), cost: num(d.cost) };
-                if (rec.minDepth >= rec.startDepth) { toast('Replace-at depth must be below new tread depth'); return false; }
-                if (set) Object.assign(set, rec);
+                const v = { name: d.name.trim(), installDate: d.date, installOdo: num(d.odo) || 0, startDepth: num(d.start), minDepth: num(d.min) };
+                if (v.minDepth >= v.startDepth) { toast('“Replace at” must be less than new tread'); return false; }
+                if (set) Object.assign(set, v);
                 else {
-                    const active = !!d.active;
-                    if (active) state.tireSets.forEach(t => { if (t.carId === car.id) t.active = false; });
-                    state.tireSets.push(Object.assign({ id: uid(), carId: car.id, active, measurements: [] }, rec));
+                    state.tireSets.forEach(t => { if (t.carId === car.id) t.active = false; });
+                    state.tireSets.push(Object.assign({ id: uid(), carId: car.id, active: true, category: '', measurements: [] }, v));
                 }
-                save();
-                render();
-                toast('Tire set saved');
+                save(); render();
+                toast('Tires saved');
             },
         });
     }
 
     function measureForm(set) {
         const car = carById(set.carId);
-        const last = sortedMeasurements(set).pop();
-        const prev = k => (last ? last[k] : set.startDepth);
+        const i = tireInfo(set);
         openModal({
-            title: `Tread depth · ${set.name}`,
-            body: `
-                <div class="fields-2">
-                    ${field('Date', `<input name="date" type="date" value="${todayStr()}" required>`)}
-                    ${field(`Odometer (${distU()})`, `<input name="odo" type="number" min="${set.installOdo}" value="${car ? car.odometer : ''}" required>`)}
-                </div>
-                <p class="muted small">Measure the lowest point across each tire (${depthU()}). Previous values are pre-filled.</p>
-                <div class="fields-4">
-                    ${['fl', 'fr', 'rl', 'rr'].map(k => field(k.toUpperCase(), `<input name="${k}" type="number" min="0" step="0.1" value="${esc(prev(k))}" required>`)).join('')}
+            title: 'Measure tread',
+            body: `<p class="muted small">Check all four tires and enter the lowest reading.</p>
+                ${field(`Tread depth (${isMm() ? 'mm' : '32nds of an inch'})`, `<input name="depth" type="number" min="0" step="0.1" value="${esc(i.now)}" required>`)}
+                <div class="two">
+                    ${field('Date', `<input name="date" type="date" value="${today()}" required>`)}
+                    ${field(`Mileage (${unit()})`, `<input name="odo" type="number" min="0" value="${car ? car.odometer : ''}" required>`)}
                 </div>`,
             onSubmit: d => {
-                const m = { id: uid(), date: d.date, odo: num(d.odo), fl: num(d.fl), fr: num(d.fr), rl: num(d.rl), rr: num(d.rr) };
+                const m = { id: uid(), date: d.date, odo: num(d.odo), depth: num(d.depth) };
                 set.measurements = set.measurements || [];
                 set.measurements.push(m);
-                if (car) recordOdo(car, m.odo, m.date);
-                save();
-                render();
-                const info = tireInfo(set);
-                toast(info.status === 'overdue' ? 'At or below replacement depth — time for new tires' : 'Measurement saved');
+                if (car) setOdo(car, m.odo, m.date);
+                save(); render();
+                toast(tireInfo(set).status === 'overdue' ? 'Time for new tires' : 'Tread saved');
             },
         });
     }
 
-    function odoForm() {
+    function mileageForm() {
         const car = activeCar();
         openModal({
-            title: 'Update odometer',
-            body: field(`Current reading (${distU()})`, `<input name="odo" type="number" min="0" value="${car.odometer}" required>`) +
-                `<p class="muted small">Regular updates make mileage reminders and “≈ when due” estimates accurate.</p>`,
+            title: 'Update mileage',
+            body: field(`Current mileage (${unit()})`, `<input name="odo" type="number" min="0" value="${car.odometer}" required>`),
             onSubmit: d => {
                 const v = num(d.odo);
-                if (v < car.odometer) {
-                    car.odometer = v;
-                }
-                recordOdo(car, v);
-                save();
-                render();
-                toast('Odometer updated');
+                if (v < car.odometer) car.odometer = v;
+                setOdo(car, v);
+                save(); render();
+                toast('Mileage updated');
             },
         });
     }
 
-    function customTypeForm() {
+    function remindersForm() {
+        const car = activeCar();
+        const pro = isPro();
         openModal({
-            title: 'Custom service item',
-            body: `${field('Name', `<input name="name" required maxlength="50" placeholder="e.g. Clutch fluid, Supercharger oil, Harness check">`)}
-                <div class="fields-2">
-                    ${field(`Every ${distU()}`, `<input name="miles" type="number" min="0">`)}
-                    ${field('Every months', `<input name="months" type="number" min="0">`)}
-                    ${field('Every track days', `<input name="trackDays" type="number" min="0">`)}
-                </div>
-                <label class="check"><input type="checkbox" name="fluid"> This is a fluid</label>`,
+            title: 'Reminders',
+            body: `<p class="muted small">You get a reminder at whichever comes first. Leave a box empty to turn it off.</p>
+                <table class="rem-table"><thead><tr><th></th><th>Every ${unit()}</th><th>Months</th><th>Track days${pro ? '' : ' (Pro)'}</th></tr></thead><tbody>
+                ${TYPES.filter(t => t.id !== 'other').map(t => {
+                    const iv = interval(car.id, t.id);
+                    const inp = (k, step) => `<input type="number" min="0" step="${step}" name="${t.id}.${k}" value="${iv[k] || ''}" aria-label="${esc(t.name)} ${k}" ${k === 'trackDays' && !pro ? 'disabled' : ''}>`;
+                    return `<tr><td>${esc(t.name)}</td><td>${inp('miles', 100)}</td><td>${inp('months', 1)}</td><td>${inp('trackDays', 1)}</td></tr>`;
+                }).join('')}
+                </tbody></table>`,
+            extra: '<button type="button" class="btn ghost" data-action="resetReminders">Defaults</button>',
             onSubmit: d => {
-                state.customTypes.push({ id: 'c_' + uid(), custom: true, name: d.name.trim(), fluid: !!d.fluid, miles: num(d.miles) || 0, months: num(d.months) || 0, trackDays: num(d.trackDays) || 0 });
-                save();
-                render();
-                toast('Custom item added');
+                const next = {};
+                for (const t of TYPES) {
+                    if (t.id === 'other') continue;
+                    const old = interval(car.id, t.id);
+                    next[t.id] = {
+                        miles: num(d[`${t.id}.miles`]) || 0,
+                        months: num(d[`${t.id}.months`]) || 0,
+                        trackDays: pro ? num(d[`${t.id}.trackDays`]) || 0 : old.trackDays,
+                    };
+                }
+                state.intervals[car.id] = next;
+                save(); render();
+                toast('Reminders saved');
+            },
+        });
+    }
+
+    function settingsForm() {
+        const s = state.settings;
+        openModal({
+            title: 'Settings',
+            body: `${field('Units', `<select name="unit"><option value="mi" ${s.unit === 'mi' ? 'selected' : ''}>Miles</option><option value="km" ${s.unit === 'km' ? 'selected' : ''}>Kilometres</option></select>`)}
+                ${field('Currency symbol', `<input name="currency" value="${esc(s.currency)}" maxlength="3">`)}
+                <div class="row">${state.cars.length ? '' : '<button type="button" class="btn" data-action="sample">Load sample data</button>'}
+                <button type="button" class="btn ghost" data-action="erase">Erase all data</button></div>`,
+            onSubmit: d => {
+                convertUnits(d.unit);
+                s.currency = d.currency.trim() || '$';
+                save(); render();
+                toast('Settings saved');
             },
         });
     }
@@ -1266,387 +694,156 @@
     function quickLog() {
         if (!activeCar()) return carForm();
         openModal({
-            title: 'What are you logging?',
-            body: `<div class="choice-grid">
-                <button type="button" class="choice" data-action="addService"><strong>Service</strong><span>Fluid change, pads, parts</span></button>
-                <button type="button" class="choice" data-action="addTrack"><strong>Track day</strong><span>Sessions & best lap</span></button>
-                <button type="button" class="choice" data-action="measureActiveTire"><strong>Tread depth</strong><span>Measure mounted tires</span></button>
-                <button type="button" class="choice" data-action="updateOdo"><strong>Odometer</strong><span>Update mileage</span></button>
+            title: 'What do you want to log?',
+            body: `<div class="choices">
+                <button type="button" class="choice" data-action="logService"><span>🔧</span>Service</button>
+                <button type="button" class="choice" data-action="logTrack"><span>🏁</span>Track day</button>
+                <button type="button" class="choice" data-action="measureCurrent"><span>⭕</span>Tire tread</button>
+                <button type="button" class="choice" data-action="mileage"><span>📍</span>Mileage</button>
             </div>`,
         });
     }
 
-    function openUpgrade(feature) {
-        const f = FEATURES[feature];
-        const p = PLANS[f.plan];
-        const others = Object.values(FEATURES).filter(x => PLANS[x.plan].rank <= p.rank && x !== f).map(x => `<li>${esc(x.label)}</li>`).join('');
-        openModal({
-            title: `Unlock with ${p.name}`,
-            body: `<p><b>${esc(f.label)}</b> is included in <b>${esc(p.name)}</b> — from ${state.settings.currency}${fmtNum(p.yearly / 12, 2)}/month billed yearly.</p>
-                <div><p class="muted small" style="margin-bottom:6px">Also included:</p><ul style="padding-left:18px" class="small">${others}</ul></div>`,
-            submitLabel: state.subscription.hadTrial ? 'See plans' : 'Start 14-day free trial',
-            onSubmit: () => {
-                if (state.subscription.hadTrial) { setTimeout(() => go('plans')); return; }
-                setTimeout(() => checkoutForm(p.id));
-            },
-        });
-    }
-
-    function checkoutForm(planId) {
-        const p = PLANS[planId];
-        const s = state.subscription;
-        let cycle = ui.billingCycle;
-        const isNew = s.plan === 'free';
-        const trial = isNew && !s.hadTrial;
-        const priceLine = c => c === 'yearly' ? `${state.settings.currency}${p.yearly} / year` : `${state.settings.currency}${p.monthly} / month`;
-        openModal({
-            title: isNew ? `Subscribe to ${p.name}` : `Switch to ${p.name}`,
-            body: `
-                ${field('Billing', `<select name="cycle">${opt('yearly', `Yearly — ${priceLine('yearly')}`, cycle === 'yearly')}${opt('monthly', `Monthly — ${priceLine('monthly')}`, cycle === 'monthly')}</select>`)}
-                <div class="checkout-sum">
-                    <div class="row"><span>Plan</span><b>${esc(p.name)}</b></div>
-                    <div class="row"><span>Due today</span><b>${trial ? `${state.settings.currency}0.00` : isNew ? 'First period' : 'Prorated difference'}</b></div>
-                    ${trial ? `<div class="row"><span>Trial ends</span><b>${fmtTs(Date.now() + 14 * DAY)}</b></div>` : ''}
-                    <div class="muted small">Cancel any time from Plans. Your data stays if you downgrade; locked features simply hide.</div>
-                </div>
-                <div class="demo-note" style="margin-top:0"><b>Demo mode:</b> no payment is taken or collected. In production this button hands off to your payment provider's hosted checkout.</div>`,
-            submitLabel: trial ? 'Start free trial' : 'Confirm',
-            onSubmit: d => {
-                cycle = d.cycle;
-                ui.billingCycle = cycle;
-                const startedTrial = changePlan(planId, cycle);
-                render();
-                toast(startedTrial ? `${p.name} trial started — enjoy!` : `You're on ${p.name}`);
-            },
-        });
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* Sample data                                                         */
-    /* ------------------------------------------------------------------ */
-
-    function loadSample() {
-        const id = uid();
-        const odo = 48210;
-        const car = { id, name: 'Weekend Roadster', year: 2017, make: 'Mazda', model: 'MX-5', trim: 'Club 6MT', vin: '', odometer: odo, odoLog: [
-            { date: shiftDays(-400), odo: 41200 }, { date: shiftDays(-200), odo: 44800 }, { date: shiftDays(-3), odo },
-        ] };
-        const svc = (days, odometer, type, product, cost, shop = 'DIY', notes = '') => ({ id: uid(), carId: id, date: shiftDays(-days), odometer, type, product, cost, shop, notes });
-        const services = [
-            svc(120, 45900, 'engine_oil', '5W-30 full synthetic, 4.5 qt + OEM filter', 68),
-            svc(330, 43400, 'brake_fluid', 'DOT 4 high-temp racing fluid, 1 L', 42, 'DIY', 'Pedal firm, fluid was dark'),
-            svc(330, 43400, 'brake_pads', 'Track compound pads, front', 289),
-            svc(700, 38900, 'trans_fluid', '75W-90 GL-4', 55),
-            svc(700, 38900, 'diff_fluid', '75W-90 GL-5 LSD', 48),
-            svc(220, 44500, 'alignment', 'Track-leaning alignment, -2.0° front camber', 160, 'Local alignment shop'),
-            svc(900, 36100, 'spark_plugs', 'OEM iridium', 64),
-            svc(420, 42100, 'air_filter', 'OEM paper element', 28),
-            svc(1400, 30200, 'coolant', 'OEM long-life coolant', 85, 'Dealer'),
-        ];
-        const street = { id: uid(), carId: id, name: 'Touring all-season', category: 'Street', size: '205/45R17', installDate: shiftDays(-900), installOdo: 33000, startDepth: 10, minDepth: 3, cost: 520, active: false, measurements: [{ id: uid(), date: shiftDays(-420), odo: 41900, fl: 5, fr: 5, rl: 6, rr: 6 }] };
-        const track = { id: uid(), carId: id, name: '200TW track tire', category: '200TW', size: '225/45R17', installDate: shiftDays(-410), installOdo: 42000, startDepth: 9, minDepth: 3, cost: 780, active: true, measurements: [
-            { id: uid(), date: shiftDays(-260), odo: 43900, fl: 7.5, fr: 7, rl: 8, rr: 8 },
-            { id: uid(), date: shiftDays(-90), odo: 46200, fl: 6, fr: 5.5, rl: 7, rr: 7 },
-            { id: uid(), date: shiftDays(-10), odo: 47900, fl: 5, fr: 4.5, rl: 6.5, rr: 6.5 },
-        ] };
-        const td = (days, trackName, sessions, miles, lap, cost, conditions = 'Dry', notes = '') => ({ id: uid(), carId: id, date: shiftDays(-days), track: trackName, organizer: 'HPDE Group 3', sessions, trackMiles: miles, bestLap: lap, tireSetId: track.id, cost, conditions, notes });
-        const trackDays = [
-            td(300, 'Lakeside Raceway', 5, 62, '1:46.902', 295, 'Dry', 'First day on new pads. Bedded in session 1.'),
-            td(240, 'Ridge Motorsport Park', 4, 58, '2:08.414', 340),
-            td(150, 'Lakeside Raceway', 5, 64, '1:44.118', 295, 'Dry', '30/32 psi hot. Rotated focus to turn 4 trail braking.'),
-            td(75, 'Canyon Circuit', 4, 50, '1:58.770', 310, 'Damp'),
-            td(30, 'Lakeside Raceway', 5, 63, '1:43.507', 295, 'Dry', 'New PB. Brake pedal a little long by session 5.'),
-        ];
-        state.cars.push(car);
-        state.services.push(...services);
-        state.tireSets.push(street, track);
-        state.trackDays.push(...trackDays);
-        state.settings.activeCarId = id;
-        save();
-        go('dashboard');
-        toast('Sample garage loaded');
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* Units                                                               */
-    /* ------------------------------------------------------------------ */
+    /* ---------- Units ---------- */
 
     function convertUnits(to) {
-        const from = state.settings.unit;
-        if (from === to) return;
+        if (to === unit()) return;
         const k = to === 'km' ? KM_PER_MI : 1 / KM_PER_MI;
         const dk = to === 'km' ? MM_PER_32ND : 1 / MM_PER_32ND;
         const d = v => (v == null ? v : Math.round(v * k));
-        const d1 = v => (v == null ? v : Math.round(v * k * 10) / 10);
-        const dp = v => (v == null ? v : Math.round(v * dk * 10) / 10);
-        for (const c of state.cars) {
-            c.odometer = d(c.odometer);
-            (c.odoLog || []).forEach(e => { e.odo = d(e.odo); });
-        }
+        const p = v => (v == null ? v : Math.round(v * dk * 10) / 10);
+        for (const c of state.cars) { c.odometer = d(c.odometer); (c.odoLog || []).forEach(e => { e.odo = d(e.odo); }); }
         state.services.forEach(s => { s.odometer = d(s.odometer); });
-        state.trackDays.forEach(t => { t.trackMiles = d1(t.trackMiles); });
+        state.trackDays.forEach(t => { if (t.trackMiles != null) t.trackMiles = Math.round(t.trackMiles * k * 10) / 10; });
         state.tireSets.forEach(t => {
-            t.installOdo = d(t.installOdo);
-            t.startDepth = dp(t.startDepth);
-            t.minDepth = dp(t.minDepth);
-            (t.measurements || []).forEach(m => {
-                m.odo = d(m.odo);
-                ['fl', 'fr', 'rl', 'rr'].forEach(c => { m[c] = dp(m[c]); });
-            });
+            t.installOdo = d(t.installOdo); t.startDepth = p(t.startDepth); t.minDepth = p(t.minDepth);
+            (t.measurements || []).forEach(m => { m.odo = d(m.odo); m.depth = p(m.depth); ['fl', 'fr', 'rl', 'rr'].forEach(x => { if (m[x] != null) m[x] = p(m[x]); }); });
         });
-        for (const carId of Object.keys(state.intervals)) {
-            for (const iv of Object.values(state.intervals[carId])) iv.miles = iv.miles ? roundTo(iv.miles * k, 100) : iv.miles;
-        }
-        state.customTypes.forEach(t => { t.miles = t.miles ? roundTo(t.miles * k, 100) : t.miles; });
+        for (const car of Object.values(state.intervals)) for (const iv of Object.values(car)) if (iv.miles) iv.miles = Math.round((iv.miles * k) / 100) * 100;
         state.settings.unit = to;
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Export / import / notifications                                     */
-    /* ------------------------------------------------------------------ */
+    /* ---------- Sample data ---------- */
 
-    function csvCell(v) {
-        const s = String(v == null ? '' : v);
-        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    function sample() {
+        const id = uid();
+        const car = { id, name: 'Weekend Roadster', year: 2017, make: 'Mazda', model: 'MX-5', odometer: 48210, odoLog: [{ date: shift(-400), odo: 41200 }, { date: shift(-3), odo: 48210 }] };
+        const svc = (days, odometer, type, cost, notes) => ({ id: uid(), carId: id, date: shift(-days), odometer, type, cost, notes });
+        const tire = { id: uid(), carId: id, name: '200TW track tire', installDate: shift(-410), installOdo: 42000, startDepth: 9, minDepth: 3, active: true, measurements: [
+            { id: uid(), date: shift(-200), odo: 44500, depth: 7 }, { id: uid(), date: shift(-10), odo: 47900, depth: 4.5 },
+        ] };
+        const td = (days, track, lap, cost) => ({ id: uid(), carId: id, date: shift(-days), track, sessions: 5, bestLap: lap, cost, tireSetId: tire.id, notes: '' });
+        state.cars.push(car);
+        state.services.push(
+            svc(120, 45900, 'engine_oil', 68, '5W-30 synthetic + filter'),
+            svc(345, 43400, 'brake_fluid', 42, 'DOT 4 racing fluid'),
+            svc(330, 43400, 'brake_pads', 289, 'Track pads, front'),
+            svc(700, 38900, 'trans_fluid', 55, ''),
+            svc(700, 38900, 'diff_fluid', 48, ''),
+            svc(220, 44500, 'alignment', 160, 'Track alignment'),
+            svc(1400, 30200, 'coolant', 85, ''),
+        );
+        state.tireSets.push(tire);
+        state.trackDays.push(td(300, 'Lakeside Raceway', '1:46.9', 295), td(150, 'Lakeside Raceway', '1:44.1', 295), td(30, 'Canyon Circuit', '1:58.7', 310));
+        state.settings.activeCarId = id;
+        save();
+        go('home');
+        toast('Sample data loaded');
     }
 
-    function exportCsv() {
-        if (!requireFeature('export')) return;
-        const car = activeCar();
-        const rows = [['Date', `Odometer (${distU()})`, 'Service', 'Product', 'Done by', 'Cost', 'Notes']]
-            .concat(state.services.filter(s => s.carId === car.id).sort((a, b) => (a.date < b.date ? -1 : 1))
-                .map(s => [s.date, s.odometer, typeById(s.type).name, s.product, s.shop, s.cost, s.notes]));
-        download(`${carLabel(car).replace(/\W+/g, '-').toLowerCase()}-service-log.csv`, rows.map(r => r.map(csvCell).join(',')).join('\n'), 'text/csv');
-    }
+    /* ---------- Events ---------- */
 
-    function exportJson() {
-        if (!requireFeature('export')) return;
-        const { subscription, ...data } = state;
-        download(`redline-log-backup-${todayStr()}.json`, JSON.stringify(data, null, 2), 'application/json');
-    }
-
-    function importJson() {
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = 'application/json,.json';
-        input.onchange = () => {
-            const file = input.files[0];
-            if (!file) return;
-            file.text().then(text => {
-                const data = JSON.parse(text);
-                if (!Array.isArray(data.cars) || !Array.isArray(data.services)) throw new Error('Not a Redline Log backup');
-                confirmModal('Restore backup?', `This replaces your current garage with <b>${data.cars.length}</b> car(s) and <b>${data.services.length}</b> service records from the file. Your subscription is kept.`, 'Replace my data', () => {
-                    const sub = state.subscription;
-                    state = normalize(data);
-                    state.subscription = sub;
-                    save();
-                    go('dashboard');
-                    toast('Backup restored');
-                });
-            }).catch(err => toast('Could not read backup: ' + err.message));
-        };
-        input.click();
-    }
-
-    function checkAlerts() {
-        if (!state.settings.notifications || !has('notifications') || !('Notification' in window) || Notification.permission !== 'granted') return;
-        if (sessionStorage.getItem('redline-alerted')) return;
-        const lines = [];
-        for (const car of state.cars) {
-            const over = computeReminders(car).filter(r => r.status === 'overdue');
-            const tires = state.tireSets.filter(t => t.carId === car.id && t.active && tireInfo(t).status === 'overdue');
-            if (over.length || tires.length) lines.push(`${carLabel(car)}: ${over.map(r => r.type.name).concat(tires.map(t => t.name + ' tires')).join(', ')}`);
-        }
-        if (lines.length) {
-            try {
-                new Notification('Redline Log — service overdue', { body: lines.join('\n') });
-            } catch (e) { /* some browsers need a service worker for notifications */ }
-            sessionStorage.setItem('redline-alerted', '1');
-        }
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* Events                                                              */
-    /* ------------------------------------------------------------------ */
+    const remove = (list, id) => state[list].filter(x => x.id !== id);
 
     const actions = {
-        goto: ds => go(ds.view),
+        goto: d => go(d.view),
         quickLog,
-        addCar: () => (canAddCar() ? carForm() : openUpgrade('unlimitedCars')),
-        editCar: ds => carForm(carById(ds.id)),
-        selectCar: ds => { state.settings.activeCarId = ds.id; save(); render(); },
-        deleteCar: ds => {
-            const car = carById(ds.id);
-            confirmModal('Delete car?', `Delete <b>${esc(carLabel(car))}</b> and all of its services, track days and tires? This can't be undone.`, 'Delete', () => {
-                state.cars = state.cars.filter(c => c.id !== ds.id);
-                state.services = state.services.filter(s => s.carId !== ds.id);
-                state.trackDays = state.trackDays.filter(s => s.carId !== ds.id);
-                state.tireSets = state.tireSets.filter(s => s.carId !== ds.id);
-                delete state.intervals[ds.id];
-                if (state.settings.activeCarId === ds.id) state.settings.activeCarId = null;
-                save();
-                render();
-                toast('Car deleted');
-            });
+        addCar: () => (canAddCar() ? carForm() : needPro('More than one car')),
+        editCar: () => (activeCar() ? carForm(activeCar()) : carForm()),
+        settings: settingsForm,
+        sample,
+        mileage: () => (activeCar() ? mileageForm() : carForm()),
+        logService: d => serviceForm(null, d.type),
+        editService: d => serviceForm(state.services.find(s => s.id === d.id)),
+        logTrack: () => trackForm(),
+        editTrack: d => trackForm(state.trackDays.find(t => t.id === d.id)),
+        newTires: () => tireForm(),
+        editTires: d => tireForm(state.tireSets.find(t => t.id === d.id)),
+        measure: d => measureForm(state.tireSets.find(t => t.id === d.id)),
+        measureCurrent: () => {
+            const t = state.tireSets.find(s => s.carId === activeCar().id && s.active);
+            t ? measureForm(t) : tireForm();
         },
-        addService: ds => serviceForm(null, ds.type),
-        editService: ds => serviceForm(state.services.find(s => s.id === ds.id)),
-        deleteService: ds => confirmModal('Delete service record?', 'This removes it from your log and recalculates reminders.', 'Delete', () => {
-            state.services = state.services.filter(s => s.id !== ds.id);
-            save(); render(); toast('Service deleted');
-        }),
-        addTrack: () => trackForm(),
-        editTrack: ds => trackForm(state.trackDays.find(t => t.id === ds.id)),
-        deleteTrack: ds => confirmModal('Delete track day?', 'This also removes its heat cycles from the tire set.', 'Delete', () => {
-            state.trackDays = state.trackDays.filter(t => t.id !== ds.id);
-            save(); render(); toast('Track day deleted');
-        }),
-        addTireSet: () => tireSetForm(),
-        editTireSet: ds => tireSetForm(state.tireSets.find(t => t.id === ds.id)),
-        deleteTireSet: ds => confirmModal('Delete tire set?', 'Measurements for this set will be removed. Track days keep their other data.', 'Delete', () => {
-            state.tireSets = state.tireSets.filter(t => t.id !== ds.id);
-            state.trackDays.forEach(t => { if (t.tireSetId === ds.id) t.tireSetId = null; });
-            save(); render(); toast('Tire set deleted');
-        }),
-        toggleTireActive: ds => {
-            const set = state.tireSets.find(t => t.id === ds.id);
-            if (!set.active) state.tireSets.forEach(t => { if (t.carId === set.carId) t.active = false; });
-            set.active = !set.active;
+        mount: d => {
+            const set = state.tireSets.find(t => t.id === d.id);
+            state.tireSets.forEach(t => { if (t.carId === set.carId) t.active = false; });
+            set.active = true;
             save(); render();
         },
-        measureTire: ds => measureForm(state.tireSets.find(t => t.id === ds.id)),
-        measureActiveTire: () => {
-            const set = state.tireSets.find(t => t.carId === activeCar().id && t.active);
-            set ? measureForm(set) : tireSetForm();
-        },
-        updateOdo: () => odoForm(),
-        resetIntervals: () => {
-            const car = activeCar();
-            delete state.intervals[car.id];
-            save(); render(); toast('Intervals reset to defaults');
-        },
-        addCustomType: () => requireFeature('customTypes') && customTypeForm(),
-        deleteCustomType: ds => {
-            const used = state.services.some(s => s.type === ds.id);
-            confirmModal('Remove custom item?', used ? 'Existing log entries keep their records but will show as “Removed item”.' : 'It has no log entries.', 'Remove', () => {
-                state.customTypes = state.customTypes.filter(t => t.id !== ds.id);
-                save(); render();
-            });
-        },
-        loadSample,
-        resetAll: () => confirmModal('Erase all data?', 'Every car, service, track day and tire set on this device will be deleted. Export a backup first if you want to keep it.', 'Erase everything', () => {
-            const sub = state.subscription;
-            state = defaultState();
-            state.subscription = sub;
-            save(); go('dashboard'); toast('All data erased');
+        editReminders: remindersForm,
+        resetReminders: () => { delete state.intervals[activeCar().id]; save(); render(); toast('Reminders reset'); },
+        filter: d => { ui.filter = d.f; render(); },
+        deleteCar: d => confirmBox('Delete this car?', 'Its whole history will be deleted too.', 'Delete', () => {
+            state.cars = remove('cars', d.id);
+            ['services', 'trackDays', 'tireSets'].forEach(k => { state[k] = state[k].filter(x => x.carId !== d.id); });
+            delete state.intervals[d.id];
+            save(); render();
         }),
-        exportCsv,
-        exportJson,
-        importJson,
-        toggleNotifications: () => {
-            if (!requireFeature('notifications')) return;
-            if (state.settings.notifications) {
-                state.settings.notifications = false;
-                save(); render(); return;
-            }
-            if (!('Notification' in window)) return toast('This browser does not support notifications');
-            Notification.requestPermission().then(p => {
-                state.settings.notifications = p === 'granted';
-                save(); render();
-                toast(p === 'granted' ? 'Alerts on — you will be notified when something is overdue' : 'Notifications were blocked in the browser');
-                sessionStorage.removeItem('redline-alerted');
-                checkAlerts();
+        deleteService: d => confirmBox('Delete this service?', 'This cannot be undone.', 'Delete', () => { state.services = remove('services', d.id); save(); render(); }),
+        deleteTrack: d => confirmBox('Delete this track day?', 'This cannot be undone.', 'Delete', () => { state.trackDays = remove('trackDays', d.id); save(); render(); }),
+        deleteTires: d => confirmBox('Delete these tires?', 'This cannot be undone.', 'Delete', () => { state.tireSets = remove('tireSets', d.id); save(); render(); }),
+        erase: () => confirmBox('Erase everything?', 'All cars and history on this device will be deleted.', 'Erase', () => {
+            const sub = state.subscription;
+            state = fresh();
+            state.subscription = sub;
+            save(); go('home');
+        }),
+        buy: d => {
+            const trial = !state.subscription.hadTrial;
+            openModal({
+                title: trial ? 'Start your free trial' : 'Get Pro',
+                body: `<p>Pro, billed ${d.cycle === 'yearly' ? `${state.settings.currency}${PRO.yearly} a year` : `${state.settings.currency}${PRO.monthly} a month`}.</p>
+                    ${trial ? `<p>Free until <b>${dateTs(Date.now() + 14 * DAY)}</b>. Cancel before then and you pay nothing.</p>` : ''}
+                    <p class="muted small">Demo mode: no payment is taken or collected.</p>`,
+                submit: trial ? 'Start free trial' : 'Confirm',
+                onSubmit: () => { startCheckout(d.cycle); render(); toast('Welcome to Pro!'); },
             });
         },
-        openReport: () => (requireFeature('report') ? go('report') : null),
-        print: () => window.print(),
-        upgrade: ds => openUpgrade(ds.feature),
-        setCycle: ds => { ui.billingCycle = ds.cycle; render(); },
-        checkout: ds => checkoutForm(ds.plan),
-        cancelSub: () => {
+        cancel: () => {
             const s = state.subscription;
-            if (s.plan === 'free') return;
             const end = s.status === 'trialing' ? s.trialEnds : s.periodEnd;
-            confirmModal('Cancel subscription?', `You keep ${esc(plan().name)} features until <b>${fmtTs(end)}</b>, then move to the free Street plan. Your data is never deleted.`, 'Cancel subscription', () => {
-                s.status = 'canceled';
-                s.periodEnd = end;
-                save(); render(); toast('Subscription canceled');
+            confirmBox('Cancel Pro?', `You keep Pro until ${dateTs(end)}. Your data is never deleted.`, 'Cancel Pro', () => {
+                s.status = 'canceled'; s.periodEnd = end; save(); render();
             });
         },
-        resumeSub: () => {
+        resume: () => {
             const s = state.subscription;
             s.status = s.trialEnds && Date.now() < s.trialEnds ? 'trialing' : 'active';
-            save(); render(); toast('Subscription resumed');
-        },
-        switchCycle: () => {
-            const s = state.subscription;
-            s.cycle = s.cycle === 'yearly' ? 'monthly' : 'yearly';
-            save(); render(); toast(`Billing switches to ${s.cycle} at the next renewal`);
+            save(); render(); toast('Pro kept');
         },
     };
 
     document.addEventListener('click', e => {
-        if (e.target.closest('[data-close]') || e.target.classList.contains('modal-backdrop')) {
-            closeModal();
-            return;
-        }
-        const navBtn = e.target.closest('#nav button');
-        if (navBtn) return go(navBtn.dataset.view);
+        if (e.target.closest('[data-close]') || e.target.classList.contains('backdrop')) return closeModal();
+        const tab = e.target.closest('#tabs button');
+        if (tab) return go(tab.dataset.view);
         const el = e.target.closest('[data-action]');
-        if (!el || el.disabled) return;
-        const fn = actions[el.dataset.action];
-        if (!fn) return;
+        if (!el || el.disabled || !actions[el.dataset.action]) return;
         e.preventDefault();
-        // Actions launched from inside a modal replace it.
         if (el.closest('#modalRoot')) closeModal();
-        fn(el.dataset, el);
+        actions[el.dataset.action](el.dataset);
     });
 
-    document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && $('#modalRoot').innerHTML) closeModal();
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+    $('#carSelect').addEventListener('change', e => {
+        if (e.target.value === '__add') { render(); return actions.addCar(); }
+        state.settings.activeCarId = e.target.value;
+        save(); render();
     });
 
-    document.addEventListener('change', e => {
-        const el = e.target;
-        if (el.id === 'carSelect') {
-            if (el.value === '__add') {
-                render();
-                return actions.addCar();
-            }
-            state.settings.activeCarId = el.value;
-            save();
-            render();
-            return;
-        }
-        const key = el.dataset.change;
-        if (key === 'serviceFilter') { ui.serviceFilter = el.value; render(); }
-        else if (key === 'trackYear') { ui.trackYear = el.value; render(); }
-        else if (key === 'unit') { convertUnits(el.value); save(); render(); toast(`Switched to ${el.value === 'km' ? 'kilometres & mm' : 'miles & 32nds'} — values converted`); }
-        else if (key === 'currency') { state.settings.currency = el.value.trim() || '$'; save(); render(); }
-        else if (el.dataset.interval) {
-            const car = activeCar();
-            const typeId = el.closest('tr').dataset.type;
-            const iv = Object.assign({}, getInterval(car.id, typeId));
-            iv[el.dataset.interval] = num(el.value) || 0;
-            state.intervals[car.id] = state.intervals[car.id] || {};
-            state.intervals[car.id][typeId] = iv;
-            save();
-            el.classList.add('changed');
-            toast(`${typeById(typeId).name} interval updated`);
-        }
-    });
-
-    /* ------------------------------------------------------------------ */
-    /* Boot                                                                */
-    /* ------------------------------------------------------------------ */
-
-    const hash = location.hash.slice(1);
-    if (VIEWS[hash]) ui.view = hash;
-    window.addEventListener('hashchange', () => {
-        const h = location.hash.slice(1);
-        if (VIEWS[h] && h !== ui.view) go(h);
-    });
-
+    const fromHash = () => { const h = location.hash.slice(1); if (['home', 'history', 'tires', 'plans'].includes(h)) ui.view = h; };
+    window.addEventListener('hashchange', () => { fromHash(); render(); });
+    fromHash();
     render();
-    checkAlerts();
-})();
+}

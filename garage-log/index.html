@@ -3,40 +3,31 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0d0f12">
+    <meta name="theme-color" content="#0b1f16">
     <title>Redline Log — Service log for performance cars</title>
+    <meta name="claude:search" content="A simple service log for performance and track cars. Log oil and fluid changes, track days and tire tread, and get reminders by mileage, time or track days. Racing green and red design with a free plan and a Pro subscription.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="app">
-        <aside class="sidebar">
-            <div class="brand">
-                <span class="brand-mark" aria-hidden="true"></span>
-                <span>Redline<b>Log</b></span>
-            </div>
-            <nav id="nav" aria-label="Main">
-                <button data-view="dashboard"><svg viewBox="0 0 24 24"><path d="M4 13h7V4H4zm0 7h7v-5H4zm9 0h7v-9h-7zm0-16v5h7V4z"/></svg><span>Dashboard</span></button>
-                <button data-view="service"><svg viewBox="0 0 24 24"><path d="M12 2s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg><span>Service log</span></button>
-                <button data-view="track"><svg viewBox="0 0 24 24"><path d="M5 21V4h2v1h11l-2 4 2 4H7v8z"/></svg><span>Track days</span></button>
-                <button data-view="tires"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg><span>Tires</span></button>
-                <button data-view="garage"><svg viewBox="0 0 24 24"><path d="M3 11l2-5h14l2 5v7h-2v2h-3v-2H8v2H5v-2H3zm3.5 1.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm11 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM6.4 8l-.8 3h12.8l-.8-3z"/></svg><span>Garage</span></button>
-                <button data-view="analytics"><svg viewBox="0 0 24 24"><path d="M4 20V10h3v10zm6 0V4h3v16zm6 0v-7h3v7z"/></svg><span>Costs</span></button>
-                <button data-view="plans"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 .9-5.2 4.8 1.4 7L12 17.8 5.8 21.2l1.4-7L2 9.4l7-.9z"/></svg><span>Plans</span></button>
-            </nav>
-            <button class="plan-chip" id="planChip" data-action="goto" data-view="plans"></button>
-        </aside>
+    <header class="top">
+        <div class="brand"><span class="flag" aria-hidden="true"></span><span>Redline <b>Log</b></span></div>
+        <div class="car-bar">
+            <select id="carSelect" aria-label="Your car"></select>
+            <button class="icon" data-action="editCar" aria-label="Edit car" title="Edit car">✎</button>
+            <button class="icon" data-action="settings" aria-label="Settings" title="Settings">⚙</button>
+        </div>
+    </header>
 
-        <main>
-            <header class="topbar">
-                <label class="car-switch">
-                    <span class="sr-only">Active car</span>
-                    <select id="carSelect"></select>
-                </label>
-                <button class="btn primary" data-action="quickLog">+ Log</button>
-            </header>
-            <section id="view" tabindex="-1"></section>
-        </main>
-    </div>
+    <nav id="tabs" aria-label="Main">
+        <button data-view="home">Home</button>
+        <button data-view="history">History</button>
+        <button data-view="tires">Tires</button>
+        <button data-view="plans">Plans</button>
+    </nav>
+
+    <main id="view"></main>
 
     <div id="modalRoot"></div>
     <div id="toast" role="status" aria-live="polite"></div>
