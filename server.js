@@ -19,9 +19,28 @@ const mimeTypes = {
 const server = http.createServer((req, res) => {
     console.log(`${req.method} ${req.url}`);
 
-    let filePath = '.' + req.url;
-    if (filePath === './') {
-        filePath = './index.html';
+    const root = path.resolve(__dirname);
+    let urlPath;
+    try {
+        urlPath = decodeURIComponent(req.url.split('?')[0]);
+    } catch (e) {
+        res.writeHead(400);
+        res.end('Bad Request');
+        return;
+    }
+    if (urlPath.endsWith('/')) {
+        urlPath += 'index.html';
+    }
+    let filePath = path.join(root, path.normalize(urlPath));
+    if (!filePath.startsWith(root)) {
+        res.writeHead(403);
+        res.end('Forbidden');
+        return;
+    }
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+        res.writeHead(301, { Location: urlPath + '/' });
+        res.end();
+        return;
     }
 
     const extname = String(path.extname(filePath)).toLowerCase();
