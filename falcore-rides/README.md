@@ -42,6 +42,51 @@ Firebase Hosting is set up too but not deployed; that route would give the
 shorter `car-detail-business.web.app` address and would also push the Firestore
 rules on every deploy. See **Deploying from a phone or tablet** below.
 
+## Publishing on Cloudflare Pages
+
+Cloudflare deploys straight from GitHub, so this is all done in a browser, and
+unlike GitHub Pages it honours the `_headers` file — which is what finally
+stops a stale page being served after a change goes out.
+
+**1.** Sign in at <https://dash.cloudflare.com> (free account is enough) →
+**Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
+
+**2.** Authorise GitHub and pick `musahaseeb2012/webapp`.
+
+**3.** Set these, and nothing else:
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `claude/spotless-rides-3d-site-j3v62r` |
+| Framework preset | **None** |
+| Build command | *leave empty* |
+| Build output directory | `falcore-rides` |
+
+There's no build step — these are plain files. A build command would only give
+Cloudflare something to fail at.
+
+**4.** Save and Deploy. About a minute, then the site is at
+`https://<project-name>.pages.dev`.
+
+Every push to the branch redeploys on its own, same as GitHub Pages did.
+
+### A domain of your own
+
+Pages → your project → **Custom domains** → Set up a domain. If you buy
+`falcorerides.com` through Cloudflare the DNS is wired up for you; bought
+elsewhere, Cloudflare tells you which records to change. The certificate is
+free and automatic either way.
+
+Worth knowing: the same domain can carry your email. That's the address already
+on the site (`musa@falcorerides.com`), which needs a mailbox behind it before
+it receives anything.
+
+### What about GitHub Pages?
+
+Leave it on if you like — two addresses serving the same files does no harm,
+and it's a fallback. Just remember the GitHub one still has the caching
+weakness, so treat the Cloudflare address as the real one and give that out.
+
 ## A note on Safari and caching
 
 Two layers, and they bite differently:

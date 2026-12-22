@@ -1,0 +1,36 @@
+# Response headers for Cloudflare Pages.
+#
+# This is the fix GitHub Pages couldn't offer. There, the HTML itself was
+# cacheable and no meta tag reliably overrode it, so a deployed change could
+# sit invisible behind a stale copy in Safari. Here the header is real.
+#
+# The rule: pages must always be revalidated, assets never need to be. Assets
+# are safe to pin forever because the ones that change carry a ?v= stamp
+# (see bump-cache.js), which makes them a different URL.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+
+# Every page: check with the server every time. The file is small; the round
+# trip is cheap; being shown yesterday's prices is not.
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+# The logo and three.js never change without a new filename or stamp.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Stamped by bump-cache.js on every release, so a year is safe.
+/css/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/js/*
+  Cache-Control: public, max-age=31536000, immutable
