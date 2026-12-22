@@ -42,6 +42,25 @@ Firebase Hosting is set up too but not deployed; that route would give the
 shorter `car-detail-business.web.app` address and would also push the Firestore
 rules on every deploy. See **Deploying from a phone or tablet** below.
 
+## A note on Safari and caching
+
+Two layers, and they bite differently:
+
+- **CSS and JS** carry a `?v=` stamp — run `node bump-cache.js` after editing
+  either, and the browser refetches.
+- **The HTML itself** can't be versioned the same way, since its URL is the
+  page's address. It now carries no-cache meta tags, which helps but isn't
+  binding: the server's own headers outrank them, and GitHub Pages doesn't let
+  you set headers.
+
+So if a change is live but you're still seeing the old page, open the URL with
+anything appended — `?fresh=1` — which is a different address as far as the
+cache is concerned. A page added to an iPad Home Screen caches hardest of all;
+deleting and re-adding the icon clears it.
+
+Firebase Hosting fixes this properly: `firebase.json` already sets
+`max-age=0, must-revalidate` on HTML, and those are real response headers.
+
 ## After editing CSS or JS: bump the cache
 
 ```bash
