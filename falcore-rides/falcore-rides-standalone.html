@@ -1001,6 +1001,22 @@ a{ color:inherit; }
   </div>
 </div>
 
+<!--
+  Last resort. The splash is normally cleared by js/site.js, which in the
+  single-file build sits after ~750KB of inlined three.js — so anything that
+  stops that block running leaves a visitor staring at the spinner forever.
+  This runs first, depends on nothing, and guarantees the splash goes away.
+-->
+<script>
+  setTimeout(function () {
+    var l = document.getElementById('loader');
+    if (l && !l.classList.contains('is-done')) {
+      l.classList.add('is-done');
+      setTimeout(function () { if (l.parentNode) l.remove(); }, 800);
+    }
+  }, 3500);
+</script>
+
 <!-- ============================== NAV ============================== -->
 <header class="nav" id="nav">
   <a class="nav__brand" href="#top" aria-label="Falcore Rides — home">
