@@ -758,6 +758,29 @@ a{ color:inherit; }
 }
 /* `.book__contacts span` is a flex column, and that selector also catches
    these nested spans — put them back to plain blocks. */
+/* The social row sits inside a contact card's flex column, so it needs to be
+   a row of its own rather than another stacked line. */
+.book__contacts .socials{
+  /* flex-direction has to be stated: `.book__contacts span` makes every span
+     in here a column, and that would stack the icons instead of lining them up. */
+  display:flex; flex-direction:row; align-items:center;
+  gap:.6rem; margin-top:.35rem;
+}
+.book__contacts .socials a{
+  display:inline-flex; align-items:center; justify-content:center;
+  width:38px; height:38px;
+  border-radius:11px;
+  border:1px solid var(--line);
+  background:rgba(4,22,11,.5);
+  transition:border-color .25s, background .25s, transform .2s;
+}
+.book__contacts .socials a:hover{
+  border-color:var(--lime);
+  background:rgba(158,230,58,.14);
+  transform:translateY(-2px);
+}
+.book__contacts .socials svg{ width:19px; height:19px; fill:var(--lime); }
+
 .book__contacts .hrs{ display:block; }
 .book__contacts em{
   display:block;
