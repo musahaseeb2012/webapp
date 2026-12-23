@@ -2,7 +2,7 @@
 """Build arrotech-demo.html: a single file that opens by double-click.
 
 Inlines Three.js as a classic script (exposing window.THREE) and the
-no-JavaScript still image, so the page loads nothing from disk or network.
+no-JavaScript fallback images, so the page loads nothing from disk or network.
 """
 import base64, pathlib, re
 
@@ -20,9 +20,12 @@ assert '</script' not in classic
 
 s = (here / 'index.html').read_text()
 imp = "<script type=\"module\">\nimport * as THREE from './vendor/three.module.min.js';"
-assert imp in s and "url('still.webp')" in s
+assert imp in s
 s = s.replace(imp, '<script>\n' + classic + '\n</script>\n<script type="module">\nconst THREE = window.THREE;')
-still = base64.b64encode((here / 'still.webp').read_bytes()).decode()
-s = s.replace("url('still.webp')", f"url('data:image/webp;base64,{still}')")
+for name, mime in (('still-desktop.jpg', 'image/jpeg'), ('scroll.webp', 'image/webp')):
+    ref = f"url('{name}')"
+    assert ref in s, ref
+    data = base64.b64encode((here / name).read_bytes()).decode()
+    s = s.replace(ref, f"url('data:{mime};base64,{data}')")
 (here / 'arrotech-demo.html').write_text(s)
 print('wrote arrotech-demo.html', len(s), 'bytes')

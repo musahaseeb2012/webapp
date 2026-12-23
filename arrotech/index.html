@@ -16,8 +16,11 @@
   html{scroll-behavior:smooth}
   body{background:var(--bg);color:var(--ink);font:16px/1.6 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
   a{color:inherit}
-  .still{position:fixed;inset:0;z-index:0;background:#0c0d10 url('still.webp') 78% 40%/cover no-repeat}
+  /* Shown only when JavaScript can't run (e.g. the iPhone file preview): a still on wide screens, and on phones
+     a strip of frames rendered along the real scroll path, stepped through by a CSS scroll-driven animation. */
+  .still{position:fixed;inset:0;z-index:0;background:#0c0d10 url('still-desktop.jpg') 78% 40%/cover no-repeat}
   .js .still{display:none}
+  @keyframes scrub{0.00%{background-position:0.000% 0} 1.22%{background-position:2.439% 0} 3.66%{background-position:4.878% 0} 6.10%{background-position:7.317% 0} 8.54%{background-position:9.756% 0} 10.98%{background-position:12.195% 0} 13.41%{background-position:14.634% 0} 15.85%{background-position:17.073% 0} 18.29%{background-position:19.512% 0} 20.73%{background-position:21.951% 0} 23.17%{background-position:24.390% 0} 25.61%{background-position:26.829% 0} 28.05%{background-position:29.268% 0} 30.49%{background-position:31.707% 0} 32.93%{background-position:34.146% 0} 35.37%{background-position:36.585% 0} 37.80%{background-position:39.024% 0} 40.24%{background-position:41.463% 0} 42.68%{background-position:43.902% 0} 45.12%{background-position:46.341% 0} 47.56%{background-position:48.780% 0} 50.00%{background-position:51.220% 0} 52.44%{background-position:53.659% 0} 54.88%{background-position:56.098% 0} 57.32%{background-position:58.537% 0} 59.76%{background-position:60.976% 0} 62.20%{background-position:63.415% 0} 64.63%{background-position:65.854% 0} 67.07%{background-position:68.293% 0} 69.51%{background-position:70.732% 0} 71.95%{background-position:73.171% 0} 74.39%{background-position:75.610% 0} 76.83%{background-position:78.049% 0} 79.27%{background-position:80.488% 0} 81.71%{background-position:82.927% 0} 84.15%{background-position:85.366% 0} 86.59%{background-position:87.805% 0} 89.02%{background-position:90.244% 0} 91.46%{background-position:92.683% 0} 93.90%{background-position:95.122% 0} 96.34%{background-position:97.561% 0} 98.78%{background-position:100.000% 0}}
   #scene{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:0}
   .fade{position:fixed;inset:0;z-index:1;pointer-events:none;
     background:linear-gradient(90deg,rgba(12,13,16,.95) 0%,rgba(12,13,16,.85) 36%,rgba(12,13,16,0) 62%)}
@@ -115,7 +118,8 @@
     .grid{grid-template-columns:1fr}
     .row2{grid-template-columns:1fr}
     section{justify-content:flex-end}
-    .still{background-size:175% auto;background-position:52% 70px}
+    .still{background:#0c0d10 url('scroll.webp') 0 0/4200% auto no-repeat}
+    @supports (animation-timeline: scroll()){ html:not(.js) .still{animation:scrub 1s step-end both;animation-timeline:scroll(root)} }
     html:not(.js) .fade{background:linear-gradient(180deg,rgba(12,13,16,.05) 0%,rgba(12,13,16,.45) 45%,rgba(12,13,16,.85) 75%)}
   }
   @media (prefers-reduced-motion:reduce){.js .reveal{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
@@ -493,7 +497,7 @@ function resize(){
 addEventListener('resize', resize); resize(); readScroll();
 
 const clock = new THREE.Clock();
-// #capture: used by tools to render the looping preview clip (still.webp)
+// #capture: used by tools to render the no-JavaScript fallback frames (scroll.webp, still-desktop.jpg)
 const capture = location.hash === '#capture' ? {t:0, turn:0} : null;
 if(capture) window.__renderAt = (t, turn) => { capture.t = t; capture.turn = turn; frame(true); };
 function frame(manual){
