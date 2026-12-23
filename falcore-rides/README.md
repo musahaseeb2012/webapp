@@ -42,7 +42,35 @@ Firebase Hosting is set up too but not deployed; that route would give the
 shorter `car-detail-business.web.app` address and would also push the Firestore
 rules on every deploy. See **Deploying from a phone or tablet** below.
 
-## Publishing on Cloudflare Pages
+## Where the site actually lives
+
+**<https://falcorerides.com>** — Cloudflare Pages, project `falcore-rides-git`,
+deploying from this repo's branch `claude/spotless-rides-3d-site-j3v62r`, build
+output directory `falcore-rides`, no build command.
+
+Pushing to that branch deploys the site. There is nothing to upload.
+
+The dashboard is at **/admin** — Cloudflare serves `admin.html` at that path and
+redirects the `.html` form to it, so link to `/admin`.
+
+### How it got there, and what to avoid
+
+Two earlier projects are left on the account and serve nothing:
+
+- `falcore-rides-website-v1` — the original upload-only project. It held the
+  domain until the move. Uploading a zip here is what used to publish the site.
+- `falcore-rides` — created by mistake, empty.
+
+Deploying by hand meant uploading a zip whose **contents** sit at the top level.
+A zip with everything inside a `falcore-rides/` folder publishes the homepage at
+`/falcore-rides/` and leaves the root empty — which looks exactly like the
+domain being broken. The Git connection removes that trap entirely.
+
+The custom domain is a CNAME on `falcorerides.com` pointing at
+`falcore-rides-git.pages.dev`, proxied. If the domain is ever moved to another
+Pages project, that record has to move with it, or the domain answers 522.
+
+## Publishing on Cloudflare Pages (manual upload — no longer needed)
 
 Cloudflare deploys straight from GitHub, so this is all done in a browser, and
 unlike GitHub Pages it honours the `_headers` file — which is what finally
