@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arrotech Heating Ltd. — Heating &amp; Cooling in Oakville, ON (Demo)</title>
+<meta name="description" content="Concept website for Arrotech Heating Ltd., Oakville, Ontario. Furnaces, boilers, air conditioning, heat pumps and maintenance.">
+<style>
+  :root{
+    --bg:#0c0d10; --bg2:#13151a; --card:#171a21; --line:#262a33;
+    --ink:#f3f1ec; --mute:#a3a7b1; --heat:#ff6a2b; --heat2:#ffb347; --cool:#3fb4ff;
+    --accent:var(--heat);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--ink);font:16px/1.6 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+  a{color:inherit}
+  #scene{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:0}
+  .fade{position:fixed;inset:0;z-index:1;pointer-events:none;
+    background:linear-gradient(90deg,rgba(12,13,16,.92) 0%,rgba(12,13,16,.55) 42%,rgba(12,13,16,0) 70%)}
+  main{position:relative;z-index:2}
+
+  /* nav */
+  nav{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;align-items:center;justify-content:space-between;
+    padding:18px clamp(20px,5vw,64px);transition:background .3s,backdrop-filter .3s}
+  nav.solid{background:rgba(12,13,16,.8);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.02em;text-decoration:none}
+  .logo svg{width:30px;height:30px}
+  .logo small{display:block;font-weight:500;font-size:11px;color:var(--mute);letter-spacing:.14em;text-transform:uppercase}
+  .links{display:flex;gap:28px;align-items:center}
+  .links a{text-decoration:none;color:var(--mute);font-size:14px;transition:color .2s}
+  .links a:hover{color:var(--ink)}
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:999px;border:0;cursor:pointer;
+    font:600 15px/1 inherit;text-decoration:none;background:var(--accent);color:#120a05;transition:transform .2s,box-shadow .2s,background .6s}
+  .btn:hover{transform:translateY(-2px);box-shadow:0 10px 30px -8px var(--accent)}
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  .btn.ghost:hover{box-shadow:none;border-color:var(--mute)}
+  .links .btn{color:#120a05;padding:10px 18px;font-size:14px}
+
+  section{min-height:100vh;padding:120px clamp(20px,5vw,64px) 80px;display:flex;flex-direction:column;justify-content:center}
+  .wrap{max-width:560px}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);font-weight:700;transition:color .6s}
+  .eyebrow::before{content:"";width:22px;height:2px;background:currentColor}
+  h1{font-size:clamp(42px,6.4vw,84px);line-height:1.02;letter-spacing:-.03em;margin:18px 0 22px;font-weight:800}
+  h1 em,h2 em{font-style:normal;background:linear-gradient(90deg,var(--heat),var(--heat2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  h2 em.cool{background:linear-gradient(90deg,#7fd3ff,var(--cool));-webkit-background-clip:text;background-clip:text}
+  h2{font-size:clamp(32px,4.4vw,56px);line-height:1.06;letter-spacing:-.025em;margin:14px 0 18px;font-weight:800}
+  p.lead{font-size:18px;color:var(--mute);max-width:480px}
+  .cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:32px}
+  .stats{display:flex;gap:36px;margin-top:56px;flex-wrap:wrap}
+  .stats b{display:block;font-size:28px;letter-spacing:-.02em}
+  .stats span{font-size:13px;color:var(--mute)}
+  .scroll-hint{position:absolute;bottom:28px;left:clamp(20px,5vw,64px);font-size:12px;color:var(--mute);letter-spacing:.14em;text-transform:uppercase;display:flex;gap:10px;align-items:center}
+  .scroll-hint i{width:1px;height:36px;background:linear-gradient(var(--mute),transparent);animation:drip 1.8s infinite}
+  @keyframes drip{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+
+  /* service cards */
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:34px;max-width:640px}
+  .card{background:rgba(23,26,33,.78);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:18px;padding:22px;
+    transition:transform .35s cubic-bezier(.2,.8,.2,1),border-color .3s;transform-style:preserve-3d;will-change:transform}
+  .card:hover{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+  .card .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;margin-bottom:14px;
+    background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);transition:color .6s,background .6s}
+  .card h3{font-size:17px;margin-bottom:6px}
+  .card p{font-size:14px;color:var(--mute)}
+
+  /* thermostat */
+  .thermo-row{display:flex;gap:40px;align-items:center;flex-wrap:wrap;margin-top:30px}
+  .dial{position:relative;width:220px;height:220px;border-radius:50%;cursor:grab;touch-action:none;user-select:none;
+    background:radial-gradient(circle at 50% 35%,#22262f,#101217 70%);box-shadow:0 30px 60px -20px #000,inset 0 2px 0 rgba(255,255,255,.06)}
+  .dial:active{cursor:grabbing}
+  .dial svg{position:absolute;inset:0}
+  .dial .read{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+  .dial .read b{font-size:52px;font-weight:800;letter-spacing:-.04em;line-height:1}
+  .dial .read span{display:block;font-size:12px;color:var(--mute);letter-spacing:.16em;text-transform:uppercase;margin-top:6px}
+  .mode{font-size:14px;color:var(--mute);max-width:260px}
+  .mode strong{color:var(--ink);display:block;font-size:18px;margin-bottom:4px}
+
+  /* steps */
+  .steps{counter-reset:s;display:grid;gap:12px;margin-top:30px;max-width:560px}
+  .step{display:flex;gap:18px;align-items:flex-start;padding:18px 20px;border-radius:16px;background:rgba(23,26,33,.7);border:1px solid var(--line);backdrop-filter:blur(8px)}
+  .step::before{counter-increment:s;content:"0" counter(s);font-weight:800;color:var(--accent);font-size:20px;min-width:34px;transition:color .6s}
+  .step h3{font-size:16px}.step p{font-size:14px;color:var(--mute)}
+
+  /* area */
+  .chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px;max-width:560px}
+  .chip{padding:9px 16px;border-radius:999px;border:1px solid var(--line);background:rgba(23,26,33,.7);font-size:14px}
+  .chip.home{border-color:var(--accent);color:var(--accent)}
+
+  /* contact */
+  form{display:grid;gap:12px;margin-top:28px;max-width:520px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  input,select,textarea{width:100%;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:rgba(19,21,26,.85);color:var(--ink);font:inherit;font-size:15px}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+  textarea{min-height:110px;resize:vertical}
+  .note{font-size:13px;color:var(--mute)}
+  .toast{margin-top:6px;font-size:14px;color:var(--heat2);min-height:20px}
+  .info{display:grid;gap:6px;margin-top:26px;font-size:15px;color:var(--mute)}
+  .info b{color:var(--ink);font-weight:600}
+
+  footer{position:relative;z-index:2;padding:28px clamp(20px,5vw,64px);border-top:1px solid var(--line);background:var(--bg);
+    display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:13px;color:var(--mute)}
+
+  .reveal{opacity:0;transform:translateY(30px);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.8,.2,1)}
+  .reveal.in{opacity:1;transform:none}
+
+  body.cool{--accent:var(--cool)}
+
+  @media (max-width:820px){
+    .links a:not(.btn){display:none}
+    .fade{background:linear-gradient(180deg,rgba(12,13,16,.35) 0%,rgba(12,13,16,.88) 55%)}
+    .grid{grid-template-columns:1fr}
+    .row2{grid-template-columns:1fr}
+    section{justify-content:flex-end}
+  }
+  @media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<div class="fade"></div>
+
+<nav id="nav">
+  <a class="logo" href="#top" aria-label="Arrotech Heating home">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M16 3c2 5 7 7 7 14a7 7 0 1 1-14 0c0-3 1.5-5 3-6.5.3 2.5 1.6 4 3 4.5-1-4 0-8 1-12z" fill="url(#g)"/>
+      <defs><linearGradient id="g" x1="16" y1="3" x2="16" y2="24"><stop stop-color="#ffb347"/><stop offset="1" stop-color="#ff4a1c"/></linearGradient></defs>
+    </svg>
+    <span>ARROTECH<small>Heating Ltd.</small></span>
+  </a>
+  <div class="links">
+    <a href="#services">Services</a>
+    <a href="#comfort">Comfort</a>
+    <a href="#process">How we work</a>
+    <a href="#area">Service area</a>
+    <a class="btn" href="#contact">Book service</a>
+  </div>
+</nav>
+
+<main>
+  <section id="top" data-stage="0">
+    <div class="wrap reveal">
+      <span class="eyebrow">Oakville, Ontario</span>
+      <h1>Warmth you can <em>count on.</em></h1>
+      <p class="lead">Arrotech Heating installs, repairs and maintains the systems that keep Halton homes comfortable: furnaces, boilers, air conditioners and heat pumps.</p>
+      <div class="cta">
+        <a class="btn" href="#contact">Book a visit →</a>
+        <a class="btn ghost" href="#services">Explore services</a>
+      </div>
+      <div class="stats">
+        <div><b>Same‑day</b><span>repair visits*</span></div>
+        <div><b>Licensed</b><span>gas technicians*</span></div>
+        <div><b>Up front</b><span>quotes before work</span></div>
+      </div>
+    </div>
+    <div class="scroll-hint"><i></i>Scroll to look inside</div>
+  </section>
+
+  <section id="services" data-stage="1">
+    <div class="wrap reveal">
+      <span class="eyebrow">What we do</span>
+      <h2>Every part of your <em>home comfort</em> system.</h2>
+      <p class="lead">From a no-heat call on a January night to a full high-efficiency upgrade.</p>
+    </div>
+    <div class="grid">
+      <div class="card reveal"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 15c0-2 3-3 3-6 1 2 3 3 3 6a3 3 0 0 1-6 0z"/></svg></div><h3>Furnaces</h3><p>Installation, repair and replacement of high‑efficiency gas furnaces.</p></div>
+      <div class="card reveal"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>Boilers &amp; radiant</h3><p>Hydronic heating, in‑floor radiant and combi boiler systems.</p></div>
+      <div class="card reveal"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1 19.1 4.9"/></svg></div><h3>Air conditioning</h3><p>Central AC installs and seasonal tune‑ups before the summer heat.</p></div>
+      <div class="card reveal"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div><h3>Heat pumps</h3><p>Cold‑climate heat pumps for year‑round efficient heating and cooling.</p></div>
+      <div class="card reveal"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 3h10v18H7z"/><path d="M10 8h4M10 12h4"/></svg></div><h3>Water heaters</h3><p>Tank and tankless water heater supply, install and service.</p></div>
+      <div class="card reveal"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg></div><h3>Maintenance plans</h3><p>Yearly inspections that catch problems before they become emergencies.</p></div>
+    </div>
+  </section>
+
+  <section id="comfort" data-stage="2">
+    <div class="wrap reveal">
+      <span class="eyebrow">Try it</span>
+      <h2>Heat in winter. <em class="cool">Cool in summer.</em></h2>
+      <p class="lead">Drag the dial. The system on the right switches between heating and cooling, like a properly matched setup in your own home.</p>
+    </div>
+    <div class="thermo-row reveal">
+      <div class="dial" id="dial" role="slider" aria-label="Target temperature" aria-valuemin="16" aria-valuemax="28" aria-valuenow="22" tabindex="0">
+        <svg viewBox="0 0 220 220">
+          <circle cx="110" cy="110" r="92" stroke="#262a33" stroke-width="10" fill="none" stroke-dasharray="433 578" transform="rotate(135 110 110)" stroke-linecap="round"/>
+          <circle id="arc" cx="110" cy="110" r="92" stroke="var(--accent)" stroke-width="10" fill="none" stroke-dasharray="0 578" transform="rotate(135 110 110)" stroke-linecap="round" style="transition:stroke .6s"/>
+          <circle id="knob" cx="110" cy="18" r="9" fill="#f3f1ec"/>
+        </svg>
+        <div class="read"><div><b id="temp">22°</b><span id="modeLbl">Heating</span></div></div>
+      </div>
+      <div class="mode" id="modeText"><strong>Heating mode</strong>Furnace burners fire and warm air moves up through your ducts.</div>
+    </div>
+  </section>
+
+  <section id="process" data-stage="3">
+    <div class="wrap reveal">
+      <span class="eyebrow">How we work</span>
+      <h2>Straightforward, <em>start to finish.</em></h2>
+    </div>
+    <div class="steps">
+      <div class="step reveal"><div><h3>Call or book online</h3><p>Tell us what's going on. We'll set a time that works for you.</p></div></div>
+      <div class="step reveal"><div><h3>Diagnose on site</h3><p>A technician inspects the system and explains what they find in plain language.</p></div></div>
+      <div class="step reveal"><div><h3>Quote before work</h3><p>You approve the price before anything is replaced. No surprises.</p></div></div>
+      <div class="step reveal"><div><h3>Fix, test, follow up</h3><p>We complete the job, test the system, and leave the space clean.</p></div></div>
+    </div>
+  </section>
+
+  <section id="area" data-stage="4">
+    <div class="wrap reveal">
+      <span class="eyebrow">Service area</span>
+      <h2>Rooted in <em>Oakville.</em></h2>
+      <p class="lead">Based in Oakville and serving homes and businesses across Halton and Peel.</p>
+      <div class="chips">
+        <span class="chip home">● Oakville</span><span class="chip">Burlington</span><span class="chip">Milton</span>
+        <span class="chip">Mississauga</span><span class="chip">Georgetown</span><span class="chip">Hamilton</span>
+      </div>
+      <div class="cta"><a class="btn ghost" target="_blank" rel="noopener" href="https://www.google.com/maps/place/Arrotech+Heating+Ltd./@43.4814566,-79.6962436,17z">Open in Google Maps ↗</a></div>
+    </div>
+  </section>
+
+  <section id="contact" data-stage="5">
+    <div class="wrap reveal">
+      <span class="eyebrow">Get in touch</span>
+      <h2>Need heat <em>today?</em></h2>
+      <p class="lead">Send a request and we'll call you back to confirm a time.</p>
+      <form id="form">
+        <div class="row2"><input required placeholder="Your name" aria-label="Your name"><input required type="tel" placeholder="Phone" aria-label="Phone"></div>
+        <select aria-label="Service needed"><option>No heat / furnace repair</option><option>New furnace or boiler</option><option>Air conditioning</option><option>Heat pump</option><option>Water heater</option><option>Maintenance</option></select>
+        <textarea placeholder="Tell us a little about the problem" aria-label="Details"></textarea>
+        <button class="btn" type="submit">Request a callback →</button>
+        <div class="toast" id="toast" role="status"></div>
+      </form>
+      <div class="info">
+        <div><b>Arrotech Heating Ltd.</b> · Oakville, ON</div>
+        <div>Phone: <b>(905) XXX‑XXXX</b> · Email: <b>info@example.com</b></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>© <span id="yr"></span> Arrotech Heating Ltd. · Oakville, Ontario</span>
+  <span>Concept demo. *Phone, email and claims marked with an asterisk are placeholders to confirm with the business.</span>
+</footer>
+
+<script type="module">
+import * as THREE from './vendor/three.module.min.js';
+
+document.getElementById('yr').textContent = new Date().getFullYear();
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- renderer / scene ---------- */
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0c0d10);
+scene.fog = new THREE.Fog(0x0c0d10, 14, 30);
+
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+
+scene.add(new THREE.HemisphereLight(0x9fb4d8, 0x1a1210, 0.55));
+const key = new THREE.DirectionalLight(0xffffff, 1.6);
+key.position.set(5, 8, 6); key.castShadow = true;
+key.shadow.mapSize.set(1024,1024); key.shadow.camera.left=-6; key.shadow.camera.right=6; key.shadow.camera.top=6; key.shadow.camera.bottom=-6;
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x6fa8ff, 1.0); rim.position.set(-6, 4, -5); scene.add(rim);
+
+/* floor */
+const floor = new THREE.Mesh(new THREE.CircleGeometry(12, 64), new THREE.MeshStandardMaterial({color:0x15171c, roughness:.9}));
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+const ringGlow = new THREE.Mesh(new THREE.RingGeometry(2.3, 2.36, 96), new THREE.MeshBasicMaterial({color:0xff6a2b, transparent:true, opacity:.5}));
+ringGlow.rotation.x = -Math.PI/2; ringGlow.position.y = .01; scene.add(ringGlow);
+
+/* ---------- furnace ---------- */
+const rig = new THREE.Group(); scene.add(rig);
+const unit = new THREE.Group(); rig.add(unit);
+
+function roundedBox(w, h, d, r, mat){
+  const s = new THREE.Shape(); const x=-w/2, y=-h/2;
+  s.moveTo(x+r,y); s.lineTo(x+w-r,y); s.quadraticCurveTo(x+w,y,x+w,y+r); s.lineTo(x+w,y+h-r);
+  s.quadraticCurveTo(x+w,y+h,x+w-r,y+h); s.lineTo(x+r,y+h); s.quadraticCurveTo(x,y+h,x,y+h-r);
+  s.lineTo(x,y+r); s.quadraticCurveTo(x,y,x+r,y);
+  const g = new THREE.ExtrudeGeometry(s,{depth:d-2*r*.6, bevelEnabled:true, bevelSize:r*.6, bevelThickness:r*.6, bevelSegments:4, curveSegments:8});
+  g.translate(0,0,-(d-2*r*.6)/2);
+  const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; return m;
+}
+
+const steel = new THREE.MeshStandardMaterial({color:0xd9dde3, metalness:.55, roughness:.32});
+const dark  = new THREE.MeshStandardMaterial({color:0x1d2027, metalness:.4, roughness:.5});
+const copper= new THREE.MeshStandardMaterial({color:0xc8743f, metalness:.9, roughness:.28});
+const accentMat = new THREE.MeshStandardMaterial({color:0xff6a2b, emissive:0xff6a2b, emissiveIntensity:.8});
+
+const W=1.7, H=3.0, D=1.4;
+// back + sides shell (open front shown via separate door)
+const back = roundedBox(W, H, .12, .05, steel); back.position.set(0, H/2+.15, -D/2); unit.add(back);
+const sideL = roundedBox(.1, H, D, .04, steel); sideL.position.set(-W/2, H/2+.15, 0); unit.add(sideL);
+const sideR = sideL.clone(); sideR.position.x = W/2; unit.add(sideR);
+const top = roundedBox(W+.04, .1, D+.04, .04, steel); top.position.set(0, H+.15, 0); unit.add(top);
+const base = roundedBox(W+.1, .16, D+.1, .05, dark); base.position.set(0, .08, 0); unit.add(base);
+
+// upper door (blower compartment)
+const doorUp = roundedBox(W-.04, 1.25, .08, .04, steel); doorUp.position.set(0, H-.5, D/2); unit.add(doorUp);
+// louvres
+for(let i=0;i<6;i++){ const l = new THREE.Mesh(new THREE.BoxGeometry(1.1,.03,.04), dark); l.position.set(0, H-.15-i*.12, D/2+.05); unit.add(l); }
+// brand strip + status LED
+const strip = new THREE.Mesh(new THREE.BoxGeometry(W-.2,.06,.02), accentMat); strip.position.set(0, H-1.05, D/2+.05); unit.add(strip);
+const led = new THREE.Mesh(new THREE.SphereGeometry(.035,16,16), new THREE.MeshBasicMaterial({color:0x5dff9a})); led.position.set(.62, H-.95, D/2+.06); unit.add(led);
+
+// lower door — hinged so it swings open on scroll
+const hinge = new THREE.Group(); hinge.position.set(W/2-.02, 0, D/2); unit.add(hinge);
+const doorLow = roundedBox(W-.04, 1.5, .08, .04, steel); doorLow.position.set(-(W-.04)/2, .95, 0); hinge.add(doorLow);
+const handle = new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.35,12), dark); handle.position.set(-(W-.22), .95, .07); hinge.add(handle);
+const sight = new THREE.Mesh(new THREE.CircleGeometry(.09,24), new THREE.MeshBasicMaterial({color:0xff7a33})); sight.position.set(-.84,1.2,.045); hinge.add(sight);
+
+// interior
+const inner = new THREE.Mesh(new THREE.BoxGeometry(W-.14, 1.5, D-.2), new THREE.MeshStandardMaterial({color:0x0e0f13, roughness:1, side:THREE.BackSide}));
+inner.position.set(0, .95, 0); unit.add(inner);
+
+// heat exchanger tubes (serpentine)
+const exch = new THREE.Group(); unit.add(exch);
+for(let i=0;i<4;i++){
+  const path = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-.5, .55, 0), new THREE.Vector3(-.2,.9,0), new THREE.Vector3(.3,.95,0), new THREE.Vector3(.5,1.25,0),
+    new THREE.Vector3(.1,1.45,0), new THREE.Vector3(-.4,1.5,0)
+  ]);
+  const t = new THREE.Mesh(new THREE.TubeGeometry(path, 48, .06, 12, false), copper);
+  t.position.z = -.38 + i*.25; t.castShadow = true; exch.add(t);
+}
+// burner manifold
+const manifold = new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,1.1,16), dark);
+manifold.rotation.z = Math.PI/2; manifold.position.set(0,.4,.35); unit.add(manifold);
+
+// flames: additive, flickering shader cones
+const flameMat = new THREE.ShaderMaterial({
+  transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  uniforms:{uTime:{value:0}, uPower:{value:1}, uCool:{value:0}},
+  vertexShader:`varying vec2 vUv; uniform float uTime; uniform float uPower;
+    void main(){ vUv=uv; vec3 p=position; float k=uv.y;
+      p.x += sin(uTime*9.0 + position.y*12.0 + position.z*7.0)*0.025*k;
+      p.y *= mix(.15, 1.0, uPower);
+      gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
+  fragmentShader:`varying vec2 vUv; uniform float uTime; uniform float uCool;
+    void main(){ float a = (1.0-vUv.y)*smoothstep(0.0,.12,vUv.y);
+      vec3 hot = mix(vec3(.25,.45,1.0), vec3(1.0,.55,.15), smoothstep(.05,.35,vUv.y));
+      hot = mix(hot, vec3(1.0,.85,.4), smoothstep(.55,1.0,vUv.y)*.6);
+      float f = .85+.15*sin(uTime*23.0+vUv.y*20.0);
+      gl_FragColor = vec4(hot*f, a*.9*(1.0-uCool)); }`
+});
+const flames = new THREE.Group(); unit.add(flames);
+for(let i=0;i<5;i++){
+  const f = new THREE.Mesh(new THREE.ConeGeometry(.07,.42,16,8,true), flameMat);
+  f.position.set(-.4+i*.2, .65, .2); flames.add(f);
+}
+const fireLight = new THREE.PointLight(0xff7a2a, 6, 4, 1.6); fireLight.position.set(0,.9,.4); unit.add(fireLight);
+
+// supply duct (plenum + pipe going up)
+const ductMat = new THREE.MeshStandardMaterial({color:0xaeb4bd, metalness:.7, roughness:.35});
+const plenum = new THREE.Mesh(new THREE.BoxGeometry(1.4,.5,1.1), ductMat); plenum.position.set(0, H+.45, 0); plenum.castShadow=true; unit.add(plenum);
+const ductCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0,H+.7,0), new THREE.Vector3(0,H+1.4,0), new THREE.Vector3(.4,H+1.9,0), new THREE.Vector3(1.6,H+2.0,0), new THREE.Vector3(3.2,H+2.0,0)]);
+const duct = new THREE.Mesh(new THREE.TubeGeometry(ductCurve,64,.28,24,false), ductMat); duct.castShadow = true; unit.add(duct);
+for(let i=1;i<6;i++){ const p = ductCurve.getPoint(i/6); const r = new THREE.Mesh(new THREE.TorusGeometry(.29,.02,8,32), dark);
+  r.position.copy(p); r.lookAt(p.clone().add(ductCurve.getTangent(i/6))); unit.add(r); }
+// gas line
+const gas = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(1.4,.3,.3),new THREE.Vector3(1.1,.35,.3),new THREE.Vector3(.9,.4,.35)]),20,.03,8), new THREE.MeshStandardMaterial({color:0xf2c230, metalness:.6, roughness:.4}));
+unit.add(gas);
+
+// outdoor AC / heat pump unit
+const ac = new THREE.Group(); ac.position.set(-2.7, 0, -.6); rig.add(ac);
+const acBody = roundedBox(1.3, 1.2, 1.3, .06, new THREE.MeshStandardMaterial({color:0xe6e8eb, metalness:.3, roughness:.45})); acBody.position.y = .75; ac.add(acBody);
+const grille = new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.04,40), dark); grille.position.y = 1.37; ac.add(grille);
+const fan = new THREE.Group(); fan.position.y = 1.4; ac.add(fan);
+for(let i=0;i<4;i++){ const b = new THREE.Mesh(new THREE.BoxGeometry(.42,.01,.12), new THREE.MeshStandardMaterial({color:0x8a919c, metalness:.6})); b.position.x=.2; const g=new THREE.Group(); g.rotation.y=i*Math.PI/2; b.rotation.x=.35; g.add(b); fan.add(g); }
+const coolStrip = new THREE.Mesh(new THREE.BoxGeometry(.9,.04,.02), new THREE.MeshStandardMaterial({color:0x3fb4ff, emissive:0x3fb4ff, emissiveIntensity:1})); coolStrip.position.set(0,.4,.67); ac.add(coolStrip);
+const pad = new THREE.Mesh(new THREE.BoxGeometry(1.6,.12,1.6), new THREE.MeshStandardMaterial({color:0x2a2d34, roughness:.95})); pad.position.y=.06; pad.receiveShadow=true; ac.add(pad);
+// line set to furnace
+const lines = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-2.05,.5,-.4),new THREE.Vector3(-1.5,.25,-.3),new THREE.Vector3(-1.0,.6,-.3),new THREE.Vector3(-.86,1.9,-.3)]),40,.035,8), copper);
+rig.add(lines);
+
+// thermostat ring floating
+const thermo = new THREE.Group(); thermo.position.set(1.9, 2.4, .8); rig.add(thermo);
+const tBody = new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.1,48), new THREE.MeshStandardMaterial({color:0x111318, metalness:.5, roughness:.3}));
+tBody.rotation.x = Math.PI/2; thermo.add(tBody);
+const tRing = new THREE.Mesh(new THREE.TorusGeometry(.3,.025,12,64,Math.PI*1.5), accentMat.clone()); tRing.position.z = .06; tRing.rotation.z = -Math.PI*1.25; thermo.add(tRing);
+const tFace = new THREE.Mesh(new THREE.CircleGeometry(.2,32), new THREE.MeshBasicMaterial({color:0x1b1f27})); tFace.position.z=.056; thermo.add(tFace);
+
+/* ---------- air particles (warm embers / cool flakes) ---------- */
+const N = 900;
+const pGeo = new THREE.BufferGeometry();
+const pos = new Float32Array(N*3), seed = new Float32Array(N);
+for(let i=0;i<N;i++){ seed[i]=Math.random(); }
+pGeo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+pGeo.setAttribute('seed', new THREE.BufferAttribute(seed,1));
+const pMat = new THREE.ShaderMaterial({
+  transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  uniforms:{uColor:{value:new THREE.Color(0xff7a33)}, uSize:{value:34*renderer.getPixelRatio()}},
+  vertexShader:`attribute float seed; varying float vA; uniform float uSize;
+    void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); vA = seed;
+      gl_PointSize = uSize*(0.35+seed*0.65)/(-mv.z); gl_Position = projectionMatrix*mv; }`,
+  fragmentShader:`uniform vec3 uColor; varying float vA;
+    void main(){ float d = length(gl_PointCoord-.5); float a = smoothstep(.5,0.0,d);
+      gl_FragColor = vec4(uColor, a*(.35+.5*vA)); }`
+});
+const particles = new THREE.Points(pGeo, pMat); rig.add(particles);
+const life = new Float32Array(N).map(()=>Math.random());
+function placeParticle(i, t){
+  // particles travel along the duct and drift out of the end
+  const s = seed[i], u = (life[i] + t*(.06+.05*s)) % 1;
+  const p = ductCurve.getPoint(Math.min(u*1.15,1));
+  const spread = .22 + Math.max(0,u*1.15-1)*6;
+  const ang = s*6283 + t*.5;
+  pos[i*3]   = p.x + Math.max(0,u*1.15-1)*3 + Math.cos(ang)*spread*(.4+.6*((s*7.3)%1));
+  pos[i*3+1] = p.y + Math.sin(ang*1.3)*spread*(.4+.6*((s*3.1)%1));
+  pos[i*3+2] = p.z + Math.sin(ang)*spread*(.4+.6*((s*5.7)%1));
+}
+
+/* ---------- state driven by scroll + dial ---------- */
+const stages = [
+  {cam:[6.2,3.6,8.6], look:[.2,2.0,0], rot:-.35, door:0},
+  {cam:[3.2,2.2,5.4], look:[.1,1.2,0], rot:-.15, door:1.9},     // look inside
+  {cam:[-1.2,3.2,8.4], look:[-1.3,1.6,0], rot:.25, door:.4},    // AC + furnace
+  {cam:[5.0,5.4,7.0], look:[.6,3.6,0], rot:-.55, door:0},       // duct / airflow
+  {cam:[8.8,6.0,9.0], look:[0,1.8,0], rot:-.9, door:0},
+  {cam:[5.6,2.6,7.4], look:[.4,1.9,0], rot:-.2, door:0}
+];
+const secs = [...document.querySelectorAll('section[data-stage]')];
+let scrollStage = 0;
+function readScroll(){
+  const mid = innerHeight*.5;
+  // continuous index: section i fully centred → i
+  const idx = secs.findIndex(s=>{const r=s.getBoundingClientRect(); return r.top<=mid && r.bottom>mid;});
+  if(idx>=0){ const r = secs[idx].getBoundingClientRect(); scrollStage = idx + Math.max(0,Math.min(1,(mid - r.top)/r.height - .5)); }
+  document.getElementById('nav').classList.toggle('solid', scrollY > 40);
+}
+addEventListener('scroll', readScroll, {passive:true});
+
+let coolTarget = 0, cool = 0;   // 0 heat, 1 cool
+const mouse = {x:0,y:0,tx:0,ty:0};
+addEventListener('pointermove', e=>{ mouse.tx = e.clientX/innerWidth-.5; mouse.ty = e.clientY/innerHeight-.5; });
+
+const camPos = new THREE.Vector3(...stages[0].cam), camLook = new THREE.Vector3(...stages[0].look);
+let rot = stages[0].rot, door = 0;
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+const heatCol = new THREE.Color(0xff7a33), coolCol = new THREE.Color(0x8fd8ff), curCol = new THREE.Color();
+const orange = new THREE.Color(0xff6a2b), blue = new THREE.Color(0x3fb4ff);
+
+function resize(){
+  const w = innerWidth, h = innerHeight; renderer.setSize(w,h,false); camera.aspect = w/h;
+  // keep the model on the right on wide screens, centred-top on mobile
+  const wide = w > 820;
+  camera.setViewOffset(w, h, wide ? -w*.18 : 0, wide ? 0 : h*.22, w, h);
+  camera.zoom = wide ? 1 : .62;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize(); readScroll();
+
+const clock = new THREE.Clock();
+function frame(){
+  const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
+  const k = reduce ? 1 : 1 - Math.pow(.0015, dt*1.0);
+
+  const i0 = Math.floor(scrollStage), i1 = Math.min(stages.length-1, i0+1), f = scrollStage - i0;
+  const e = f*f*(3-2*f);
+  const A = stages[Math.min(i0,stages.length-1)], B = stages[i1];
+  tmpA.set(...A.cam).lerp(tmpB.set(...B.cam), e);
+  mouse.x += (mouse.tx-mouse.x)*.05; mouse.y += (mouse.ty-mouse.y)*.05;
+  tmpA.x += mouse.x*1.2; tmpA.y -= mouse.y*.8;
+  camPos.lerp(tmpA, k);
+  tmpA.set(...A.look).lerp(tmpB.set(...B.look), e); camLook.lerp(tmpA, k);
+  camera.position.copy(camPos); camera.lookAt(camLook);
+
+  const rotT = A.rot + (B.rot-A.rot)*e + (reduce?0:Math.sin(t*.25)*.04);
+  rot += (rotT-rot)*k; rig.rotation.y = rot;
+  const doorT = A.door + (B.door-A.door)*e;
+  door += (doorT-door)*k; hinge.rotation.y = door;
+
+  // heat / cool blend
+  cool += (coolTarget-cool)*.04;
+  flameMat.uniforms.uTime.value = t;
+  flameMat.uniforms.uPower.value = 1-cool;
+  flameMat.uniforms.uCool.value = cool;
+  fireLight.intensity = (1-cool)*(5.5 + Math.sin(t*17)*.8 + Math.sin(t*7.3)*.6);
+  curCol.copy(heatCol).lerp(coolCol, cool); pMat.uniforms.uColor.value.copy(curCol);
+  const acc = orange.clone().lerp(blue, cool);
+  accentMat.color.copy(acc); accentMat.emissive.copy(acc);
+  tRing.material.color.copy(acc); tRing.material.emissive.copy(acc);
+  ringGlow.material.color.copy(acc);
+  sight.material.color.copy(orange).lerp(new THREE.Color(0x222630), cool);
+  coolStrip.material.emissiveIntensity = .2 + cool*1.6;
+  fan.rotation.y += dt*(1 + cool*22);
+
+  thermo.position.y = 2.4 + Math.sin(t*1.2)*.08; thermo.rotation.y = -rot + Math.sin(t*.7)*.2;
+
+  for(let i=0;i<N;i++) placeParticle(i, t);
+  pGeo.attributes.position.needsUpdate = true;
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+frame();
+
+/* ---------- thermostat dial ---------- */
+const dial = document.getElementById('dial'), arc = document.getElementById('arc'), knob = document.getElementById('knob');
+const MIN=16, MAX=28; let temp = 22;
+function setTemp(v){
+  temp = Math.round(Math.max(MIN, Math.min(MAX, v)));
+  const p = (temp-MIN)/(MAX-MIN), len = 433*p;
+  arc.setAttribute('stroke-dasharray', `${len} 578`);
+  const a = (135 + 270*p) * Math.PI/180;
+  knob.setAttribute('cx', 110 + 92*Math.cos(a)); knob.setAttribute('cy', 110 + 92*Math.sin(a));
+  document.getElementById('temp').textContent = temp + '°';
+  dial.setAttribute('aria-valuenow', temp);
+  const isCool = temp < 21;
+  coolTarget = isCool ? 1 : 0;
+  document.body.classList.toggle('cool', isCool);
+  document.getElementById('modeLbl').textContent = isCool ? 'Cooling' : 'Heating';
+  document.getElementById('modeText').innerHTML = isCool
+    ? '<strong>Cooling mode</strong>The outdoor unit spins up and cool, dry air flows through the same ductwork.'
+    : '<strong>Heating mode</strong>Furnace burners fire and warm air moves up through your ducts.';
+}
+function fromPointer(e){
+  const r = dial.getBoundingClientRect();
+  let a = Math.atan2(e.clientY-(r.top+r.height/2), e.clientX-(r.left+r.width/2))*180/Math.PI;
+  a = (a - 135 + 360) % 360; if(a > 270) a = a > 315 ? 0 : 270;
+  setTemp(MIN + (a/270)*(MAX-MIN));
+}
+dial.addEventListener('pointerdown', e=>{ dial.setPointerCapture(e.pointerId); fromPointer(e); });
+dial.addEventListener('pointermove', e=>{ if(dial.hasPointerCapture(e.pointerId)) fromPointer(e); });
+dial.addEventListener('keydown', e=>{
+  if(['ArrowUp','ArrowRight'].includes(e.key)){ setTemp(temp+1); e.preventDefault(); }
+  if(['ArrowDown','ArrowLeft'].includes(e.key)){ setTemp(temp-1); e.preventDefault(); }
+});
+setTemp(22);
+
+/* ---------- reveal + tilt cards ---------- */
+const io = new IntersectionObserver(es=>es.forEach(en=>{ if(en.isIntersecting){ const el=en.target; el.classList.add('in'); io.unobserve(el); setTimeout(()=>{ el.style.transitionDelay=''; }, 1400);} }), {threshold:.15});
+document.querySelectorAll('.reveal').forEach((el,i)=>{ el.style.transitionDelay = (el.classList.contains('card')||el.classList.contains('step') ? (i%6)*70 : 0)+'ms'; io.observe(el); });
+document.querySelectorAll('.card').forEach(c=>{
+  c.addEventListener('pointermove', e=>{ const r=c.getBoundingClientRect(); const x=(e.clientX-r.left)/r.width-.5, y=(e.clientY-r.top)/r.height-.5;
+    c.style.transform = `perspective(700px) rotateY(${x*10}deg) rotateX(${-y*10}deg) translateZ(6px)`; });
+  c.addEventListener('pointerleave', ()=>{ c.style.transform=''; });
+});
+
+/* ---------- demo form ---------- */
+document.getElementById('form').addEventListener('submit', e=>{
+  e.preventDefault();
+  document.getElementById('toast').textContent = 'Thanks! (Demo only: this form is not connected yet.)';
+  e.target.reset();
+});
+</script>
+</body>
+</html>
