@@ -16,7 +16,7 @@
   html{scroll-behavior:smooth}
   body{background:var(--bg);color:var(--ink);font:16px/1.6 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
   a{color:inherit}
-  .still{position:fixed;inset:0;z-index:0;background:#0c0d10 url('still.jpg') 78% 40%/cover no-repeat}
+  .still{position:fixed;inset:0;z-index:0;background:#0c0d10 url('still.webp') 78% 40%/cover no-repeat}
   .js .still{display:none}
   #scene{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:0}
   .fade{position:fixed;inset:0;z-index:1;pointer-events:none;
@@ -115,6 +115,8 @@
     .grid{grid-template-columns:1fr}
     .row2{grid-template-columns:1fr}
     section{justify-content:flex-end}
+    .still{background-size:175% auto;background-position:52% 70px}
+    html:not(.js) .fade{background:linear-gradient(180deg,rgba(12,13,16,.05) 0%,rgba(12,13,16,.45) 45%,rgba(12,13,16,.85) 75%)}
   }
   @media (prefers-reduced-motion:reduce){.js .reveal{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
 </style>
@@ -491,9 +493,13 @@ function resize(){
 addEventListener('resize', resize); resize(); readScroll();
 
 const clock = new THREE.Clock();
-function frame(){
-  const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
-  const k = reduce ? 1 : 1 - Math.pow(.0015, dt*1.0);
+// #capture: used by tools to render the looping preview clip (still.webp)
+const capture = location.hash === '#capture' ? {t:0, turn:0} : null;
+if(capture) window.__renderAt = (t, turn) => { capture.t = t; capture.turn = turn; frame(true); };
+function frame(manual){
+  if(capture && !manual) return;
+  const dt = capture ? 1/12 : Math.min(clock.getDelta(), .05), t = capture ? capture.t : clock.elapsedTime;
+  const k = (reduce || capture) ? 1 : 1 - Math.pow(.0015, dt*1.0);
 
   const i0 = Math.floor(scrollStage), i1 = Math.min(stages.length-1, i0+1), f = scrollStage - i0;
   const e = f*f*(3-2*f);
@@ -506,7 +512,7 @@ function frame(){
   camera.position.copy(camPos); camera.lookAt(camLook);
 
   const rotT = A.rot + (B.rot-A.rot)*e + (reduce?0:Math.sin(t*.25)*.04);
-  rot += (rotT-rot)*k; rig.rotation.y = rot;
+  rot += (rotT-rot)*k; rig.rotation.y = rot + (capture ? capture.turn : 0);
   const doorT = A.door + (B.door-A.door)*e;
   door += (doorT-door)*k; hinge.rotation.y = door;
 
@@ -534,7 +540,7 @@ function frame(){
   pGeo.attributes.position.needsUpdate = true;
 
   renderer.render(scene, camera);
-  requestAnimationFrame(frame);
+  if(!capture) requestAnimationFrame(frame);
 }
 frame();
 

@@ -20,9 +20,9 @@ assert '</script' not in classic
 
 s = (here / 'index.html').read_text()
 imp = "<script type=\"module\">\nimport * as THREE from './vendor/three.module.min.js';"
-assert imp in s and "url('still.jpg')" in s
+assert imp in s and "url('still.webp')" in s
 s = s.replace(imp, '<script>\n' + classic + '\n</script>\n<script type="module">\nconst THREE = window.THREE;')
-still = base64.b64encode((here / 'still.jpg').read_bytes()).decode()
-s = s.replace("url('still.jpg')", f"url('data:image/jpeg;base64,{still}')")
+still = base64.b64encode((here / 'still.webp').read_bytes()).decode()
+s = s.replace("url('still.webp')", f"url('data:image/webp;base64,{still}')")
 (here / 'arrotech-demo.html').write_text(s)
 print('wrote arrotech-demo.html', len(s), 'bytes')
