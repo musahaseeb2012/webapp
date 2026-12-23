@@ -2,7 +2,7 @@
 """Build arrotech-demo.html: a single file that opens by double-click.
 
 Inlines Three.js as a classic script (exposing window.THREE) and the
-no-JavaScript fallback images, so the page loads nothing from disk or network.
+per-section views shown when JavaScript can't run, so the page loads nothing from disk or network.
 """
 import base64, pathlib, re
 
@@ -24,14 +24,11 @@ assert imp in s
 s = s.replace(imp, '<script>\n' + classic + '\n</script>\n<script type="module">\nconst THREE = window.THREE;')
 def data_uri(name, mime):
     return f"data:{mime};base64,{base64.b64encode((here / name).read_bytes()).decode()}"
-ref = "url('still-desktop.jpg')"
-assert ref in s
-s = s.replace(ref, f"url('{data_uri('still-desktop.jpg', 'image/jpeg')}')")
-frames = sorted((here / 'scroll-frames').glob('f*.webp'))
-assert frames
-for f in frames:
-    ref = f'src="scroll-frames/{f.name}"'
-    assert ref in s, ref
-    s = s.replace(ref, f'src="{data_uri(f"scroll-frames/{f.name}", "image/webp")}"')
+views = sorted((here / 'views').glob('*.jpg'))
+assert len(views) == 12
+for f in views:
+    ref = f"url('views/{f.name}')"
+    assert s.count(ref) == 1, ref
+    s = s.replace(ref, f"url('{data_uri(f'views/{f.name}', 'image/jpeg')}')")
 (here / 'arrotech-demo.html').write_text(s)
 print('wrote arrotech-demo.html', len(s), 'bytes')

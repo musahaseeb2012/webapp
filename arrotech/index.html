@@ -16,53 +16,12 @@
   html{scroll-behavior:smooth}
   body{background:var(--bg);color:var(--ink);font:16px/1.6 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
   a{color:inherit}
-  /* Shown only when JavaScript can't run (e.g. the iPhone file preview): a still on wide screens, and on phones
-     a strip of frames rendered along the real scroll path, stepped through by a CSS scroll-driven animation. */
-  .still{position:fixed;inset:0;z-index:0;background:#0c0d10 url('still-desktop.jpg') 78% 40%/cover no-repeat}
-  .js .still{display:none}
-  .still{overflow:hidden}
-  .still .sf{display:none}
-  @keyframes sf01{0%,0.0000%{opacity:0}2.4390%,100%{opacity:1}}
-  @keyframes sf02{0%,2.4390%{opacity:0}4.8780%,100%{opacity:1}}
-  @keyframes sf03{0%,4.8780%{opacity:0}7.3171%,100%{opacity:1}}
-  @keyframes sf04{0%,7.3171%{opacity:0}9.7561%,100%{opacity:1}}
-  @keyframes sf05{0%,9.7561%{opacity:0}12.1951%,100%{opacity:1}}
-  @keyframes sf06{0%,12.1951%{opacity:0}14.6341%,100%{opacity:1}}
-  @keyframes sf07{0%,14.6341%{opacity:0}17.0732%,100%{opacity:1}}
-  @keyframes sf08{0%,17.0732%{opacity:0}19.5122%,100%{opacity:1}}
-  @keyframes sf09{0%,19.5122%{opacity:0}21.9512%,100%{opacity:1}}
-  @keyframes sf10{0%,21.9512%{opacity:0}24.3902%,100%{opacity:1}}
-  @keyframes sf11{0%,24.3902%{opacity:0}26.8293%,100%{opacity:1}}
-  @keyframes sf12{0%,26.8293%{opacity:0}29.2683%,100%{opacity:1}}
-  @keyframes sf13{0%,29.2683%{opacity:0}31.7073%,100%{opacity:1}}
-  @keyframes sf14{0%,31.7073%{opacity:0}34.1463%,100%{opacity:1}}
-  @keyframes sf15{0%,34.1463%{opacity:0}36.5854%,100%{opacity:1}}
-  @keyframes sf16{0%,36.5854%{opacity:0}39.0244%,100%{opacity:1}}
-  @keyframes sf17{0%,39.0244%{opacity:0}41.4634%,100%{opacity:1}}
-  @keyframes sf18{0%,41.4634%{opacity:0}43.9024%,100%{opacity:1}}
-  @keyframes sf19{0%,43.9024%{opacity:0}46.3415%,100%{opacity:1}}
-  @keyframes sf20{0%,46.3415%{opacity:0}48.7805%,100%{opacity:1}}
-  @keyframes sf21{0%,48.7805%{opacity:0}51.2195%,100%{opacity:1}}
-  @keyframes sf22{0%,51.2195%{opacity:0}53.6585%,100%{opacity:1}}
-  @keyframes sf23{0%,53.6585%{opacity:0}56.0976%,100%{opacity:1}}
-  @keyframes sf24{0%,56.0976%{opacity:0}58.5366%,100%{opacity:1}}
-  @keyframes sf25{0%,58.5366%{opacity:0}60.9756%,100%{opacity:1}}
-  @keyframes sf26{0%,60.9756%{opacity:0}63.4146%,100%{opacity:1}}
-  @keyframes sf27{0%,63.4146%{opacity:0}65.8537%,100%{opacity:1}}
-  @keyframes sf28{0%,65.8537%{opacity:0}68.2927%,100%{opacity:1}}
-  @keyframes sf29{0%,68.2927%{opacity:0}70.7317%,100%{opacity:1}}
-  @keyframes sf30{0%,70.7317%{opacity:0}73.1707%,100%{opacity:1}}
-  @keyframes sf31{0%,73.1707%{opacity:0}75.6098%,100%{opacity:1}}
-  @keyframes sf32{0%,75.6098%{opacity:0}78.0488%,100%{opacity:1}}
-  @keyframes sf33{0%,78.0488%{opacity:0}80.4878%,100%{opacity:1}}
-  @keyframes sf34{0%,80.4878%{opacity:0}82.9268%,100%{opacity:1}}
-  @keyframes sf35{0%,82.9268%{opacity:0}85.3659%,100%{opacity:1}}
-  @keyframes sf36{0%,85.3659%{opacity:0}87.8049%,100%{opacity:1}}
-  @keyframes sf37{0%,87.8049%{opacity:0}90.2439%,100%{opacity:1}}
-  @keyframes sf38{0%,90.2439%{opacity:0}92.6829%,100%{opacity:1}}
-  @keyframes sf39{0%,92.6829%{opacity:0}95.1220%,100%{opacity:1}}
-  @keyframes sf40{0%,95.1220%{opacity:0}97.5610%,100%{opacity:1}}
-  @keyframes sf41{0%,97.5610%{opacity:0}100.0000%,100%{opacity:1}}
+  /* Shown only when JavaScript can't run (e.g. iMessage / Quick Look previews): each section gets a still
+     render of the 3D scene from that section's camera position. Nothing animates, so nothing can glitch. */
+  .sv{display:none}
+  html:not(.js) section{position:relative}
+  html:not(.js) .sv{display:block;position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:linear-gradient(90deg,#0c0d10 0%,rgba(12,13,16,.85) 36%,rgba(12,13,16,0) 62%),var(--sv-wide) 78% 50%/cover no-repeat #0c0d10}
   #scene{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:0}
   .fade{position:fixed;inset:0;z-index:1;pointer-events:none;
     background:linear-gradient(90deg,rgba(12,13,16,.95) 0%,rgba(12,13,16,.85) 36%,rgba(12,13,16,0) 62%)}
@@ -152,6 +111,7 @@
     display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:13px;color:var(--mute)}
 
   .js .reveal{opacity:0;transform:translateY(30px);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.8,.2,1)}
+  html:not(.js) .fade{display:none}
   .js .reveal.in{opacity:1;transform:none}
 
   
@@ -161,22 +121,14 @@
     .grid{grid-template-columns:1fr}
     .row2{grid-template-columns:1fr}
     section{justify-content:flex-end}
-    /* phones: 42 frames rendered along the real scroll path, stacked; each fades in over the last as you scroll.
-       Opacity on separate images is composited by the GPU, so it doesn't tear the way a repainted background does. */
-    .still{background:#0c0d10}
-    .still .sf:first-child{display:block;position:absolute;top:0;left:0;width:100%;height:auto}
-    @supports (animation-timeline: scroll()){
-      html:not(.js) .still .sf{display:block;position:absolute;top:0;left:0;width:100%;height:auto;
-        opacity:0;will-change:opacity;transform:translateZ(0);animation:1s linear both;animation-timeline:scroll(root)}
-      html:not(.js) .still .sf:first-child{opacity:1}
-    }
-    html:not(.js) .fade{background:linear-gradient(180deg,rgba(12,13,16,.05) 0%,rgba(12,13,16,.45) 45%,rgba(12,13,16,.85) 75%)}
+    /* phones: the section's view sits above its text (images are 780x1000, so 128vw tall at full width) */
+    html:not(.js) section{padding-top:calc(128vw - 20px);justify-content:flex-start}
+    html:not(.js) .sv{background:linear-gradient(180deg,rgba(12,13,16,0) 0,rgba(12,13,16,0) 96vw,#0c0d10 128vw),var(--sv-tall) 50% 0/100% auto no-repeat #0c0d10}
   }
   @media (prefers-reduced-motion:reduce){.js .reveal{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
-<div class="still" aria-hidden="true"><img class="sf" alt="" src="scroll-frames/f00.webp"><img class="sf" alt="" src="scroll-frames/f01.webp" style="animation-name:sf01"><img class="sf" alt="" src="scroll-frames/f02.webp" style="animation-name:sf02"><img class="sf" alt="" src="scroll-frames/f03.webp" style="animation-name:sf03"><img class="sf" alt="" src="scroll-frames/f04.webp" style="animation-name:sf04"><img class="sf" alt="" src="scroll-frames/f05.webp" style="animation-name:sf05"><img class="sf" alt="" src="scroll-frames/f06.webp" style="animation-name:sf06"><img class="sf" alt="" src="scroll-frames/f07.webp" style="animation-name:sf07"><img class="sf" alt="" src="scroll-frames/f08.webp" style="animation-name:sf08"><img class="sf" alt="" src="scroll-frames/f09.webp" style="animation-name:sf09"><img class="sf" alt="" src="scroll-frames/f10.webp" style="animation-name:sf10"><img class="sf" alt="" src="scroll-frames/f11.webp" style="animation-name:sf11"><img class="sf" alt="" src="scroll-frames/f12.webp" style="animation-name:sf12"><img class="sf" alt="" src="scroll-frames/f13.webp" style="animation-name:sf13"><img class="sf" alt="" src="scroll-frames/f14.webp" style="animation-name:sf14"><img class="sf" alt="" src="scroll-frames/f15.webp" style="animation-name:sf15"><img class="sf" alt="" src="scroll-frames/f16.webp" style="animation-name:sf16"><img class="sf" alt="" src="scroll-frames/f17.webp" style="animation-name:sf17"><img class="sf" alt="" src="scroll-frames/f18.webp" style="animation-name:sf18"><img class="sf" alt="" src="scroll-frames/f19.webp" style="animation-name:sf19"><img class="sf" alt="" src="scroll-frames/f20.webp" style="animation-name:sf20"><img class="sf" alt="" src="scroll-frames/f21.webp" style="animation-name:sf21"><img class="sf" alt="" src="scroll-frames/f22.webp" style="animation-name:sf22"><img class="sf" alt="" src="scroll-frames/f23.webp" style="animation-name:sf23"><img class="sf" alt="" src="scroll-frames/f24.webp" style="animation-name:sf24"><img class="sf" alt="" src="scroll-frames/f25.webp" style="animation-name:sf25"><img class="sf" alt="" src="scroll-frames/f26.webp" style="animation-name:sf26"><img class="sf" alt="" src="scroll-frames/f27.webp" style="animation-name:sf27"><img class="sf" alt="" src="scroll-frames/f28.webp" style="animation-name:sf28"><img class="sf" alt="" src="scroll-frames/f29.webp" style="animation-name:sf29"><img class="sf" alt="" src="scroll-frames/f30.webp" style="animation-name:sf30"><img class="sf" alt="" src="scroll-frames/f31.webp" style="animation-name:sf31"><img class="sf" alt="" src="scroll-frames/f32.webp" style="animation-name:sf32"><img class="sf" alt="" src="scroll-frames/f33.webp" style="animation-name:sf33"><img class="sf" alt="" src="scroll-frames/f34.webp" style="animation-name:sf34"><img class="sf" alt="" src="scroll-frames/f35.webp" style="animation-name:sf35"><img class="sf" alt="" src="scroll-frames/f36.webp" style="animation-name:sf36"><img class="sf" alt="" src="scroll-frames/f37.webp" style="animation-name:sf37"><img class="sf" alt="" src="scroll-frames/f38.webp" style="animation-name:sf38"><img class="sf" alt="" src="scroll-frames/f39.webp" style="animation-name:sf39"><img class="sf" alt="" src="scroll-frames/f40.webp" style="animation-name:sf40"><img class="sf" alt="" src="scroll-frames/f41.webp" style="animation-name:sf41"></div>
 <canvas id="scene" aria-hidden="true"></canvas>
 <div class="fade"></div>
 
@@ -200,6 +152,7 @@
 
 <main>
   <section id="top" data-stage="0">
+    <div class="sv" aria-hidden="true" style="--sv-wide:url('views/wide-0.jpg');--sv-tall:url('views/tall-0.jpg')"></div>
     <div class="wrap reveal">
       <span class="eyebrow">Oakville, Ontario</span>
       <h1>Warmth you can <em>count on.</em></h1>
@@ -218,6 +171,7 @@
   </section>
 
   <section id="services" data-stage="1">
+    <div class="sv" aria-hidden="true" style="--sv-wide:url('views/wide-1.jpg');--sv-tall:url('views/tall-1.jpg')"></div>
     <div class="wrap reveal">
       <span class="eyebrow">What we do</span>
       <h2>Everything that runs on <em>gas &amp; propane.</em></h2>
@@ -234,6 +188,7 @@
   </section>
 
   <section id="comfort" data-stage="2">
+    <div class="sv" aria-hidden="true" style="--sv-wide:url('views/wide-2.jpg');--sv-tall:url('views/tall-2.jpg')"></div>
     <div class="wrap reveal">
       <span class="eyebrow">Pool heaters · try it</span>
       <h2>Swim in May. <em class="cool">Swim in October.</em></h2>
@@ -253,6 +208,7 @@
   </section>
 
   <section id="process" data-stage="3">
+    <div class="sv" aria-hidden="true" style="--sv-wide:url('views/wide-3.jpg');--sv-tall:url('views/tall-3.jpg')"></div>
     <div class="wrap reveal">
       <span class="eyebrow">How we work</span>
       <h2>Straightforward, <em>start to finish.</em></h2>
@@ -266,6 +222,7 @@
   </section>
 
   <section id="area" data-stage="4">
+    <div class="sv" aria-hidden="true" style="--sv-wide:url('views/wide-4.jpg');--sv-tall:url('views/tall-4.jpg')"></div>
     <div class="wrap reveal">
       <span class="eyebrow">Find us</span>
       <h2>Rooted in <em>Oakville.</em></h2>
@@ -275,6 +232,7 @@
   </section>
 
   <section id="contact" data-stage="5">
+    <div class="sv" aria-hidden="true" style="--sv-wide:url('views/wide-5.jpg');--sv-tall:url('views/tall-5.jpg')"></div>
     <div class="wrap reveal">
       <span class="eyebrow">Get in touch</span>
       <h2>Need heat <em>today?</em></h2>
@@ -547,9 +505,9 @@ function resize(){
 addEventListener('resize', resize); resize(); readScroll();
 
 const clock = new THREE.Clock();
-// #capture: used by tools to render the no-JavaScript fallback frames (scroll-frames/, still-desktop.jpg)
+// #capture: used by tools to render the no-JavaScript fallback views (views/*.jpg)
 const capture = location.hash === '#capture' ? {t:0, turn:0} : null;
-if(capture) window.__renderAt = (t, turn) => { capture.t = t; capture.turn = turn; frame(true); };
+if(capture) window.__renderAt = (t, turn, stage) => { capture.t = t; capture.turn = turn; if(stage != null) scrollStage = stage; frame(true); };
 function frame(manual){
   if(capture && !manual) return;
   const dt = capture ? 1/12 : Math.min(clock.getDelta(), .05), t = capture ? capture.t : clock.elapsedTime;
