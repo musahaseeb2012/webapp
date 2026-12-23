@@ -22,10 +22,16 @@ s = (here / 'index.html').read_text()
 imp = "<script type=\"module\">\nimport * as THREE from './vendor/three.module.min.js';"
 assert imp in s
 s = s.replace(imp, '<script>\n' + classic + '\n</script>\n<script type="module">\nconst THREE = window.THREE;')
-for name, mime in (('still-desktop.jpg', 'image/jpeg'), ('scroll.webp', 'image/webp')):
-    ref = f"url('{name}')"
+def data_uri(name, mime):
+    return f"data:{mime};base64,{base64.b64encode((here / name).read_bytes()).decode()}"
+ref = "url('still-desktop.jpg')"
+assert ref in s
+s = s.replace(ref, f"url('{data_uri('still-desktop.jpg', 'image/jpeg')}')")
+frames = sorted((here / 'scroll-frames').glob('f*.webp'))
+assert frames
+for f in frames:
+    ref = f'src="scroll-frames/{f.name}"'
     assert ref in s, ref
-    data = base64.b64encode((here / name).read_bytes()).decode()
-    s = s.replace(ref, f"url('data:{mime};base64,{data}')")
+    s = s.replace(ref, f'src="{data_uri(f"scroll-frames/{f.name}", "image/webp")}"')
 (here / 'arrotech-demo.html').write_text(s)
 print('wrote arrotech-demo.html', len(s), 'bytes')
