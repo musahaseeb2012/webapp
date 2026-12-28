@@ -67,3 +67,4 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 - A wet mask sets the road's roughness: 0.85 dry, 0.06 wet (`DRY` and `WET` in `racing.html`). It is visual only.
 - Ambient occlusion is worked out once at load, from a depth map of each sprite (`AO` in `racing.html` sets the strength).
 - One sun, 9 degrees up (`SUN_UP` in `racing.html`), drives the sky, road light, puddle reflections and the long soft shadows.
+- The cars are a 3D mesh built at load (`buildCar`). The player's car is drawn live; rivals, and the player's car on slow devices, use stills rendered from the same mesh.

@@ -432,6 +432,211 @@ const carArt=COL.map((col,i)=>[-1,0,1].map(t=>make(360,230,g=>{car(g,col,t,0);ag
 const heroC=make(720,600,()=>{}),hg=heroC.getContext('2d'),COOL='#1b214580';
 const carShade=[-1,0,1].map((t,i)=>make(360,230,g=>{g.drawImage(carArt[0][i],0,0);g.globalCompositeOperation='source-in';g.fillStyle=COOL;g.fillRect(0,0,360,230)}));
 
+/* ---------- The car: a 3D model ----------
+   Built from curves at load. x across, y up, z forwards; 1 unit is about 95 cm, the car is 2 wide and 4.4 long.
+   Every part is separate: shell, cabin, glass, lamps, wing, interior, and a wheel drawn four times. */
+const AXLE=[.85,3.45],WR=.335,PXU=162; // axle positions, wheel radius, sprite pixels per unit
+const M={paint:0,glass:1,rubber:2,chrome:3,carbon:4,tail:5,plate:6,head:7,cabin:8,rim:9,helmet:10,glow:11};
+function buildCar(){
+  const out=[],idx=[],parts=[];let X=p=>p;
+  const add=(node,mat,name,f)=>{const s=idx.length;f();parts.push({node,mat:M[mat],name,s:s*4,n:idx.length-s,cut:name==='shell'})};
+  const move=(T,f)=>{const o=X;X=p=>o(T(p));f();X=o};
+  // A surface from a grid of points, with smooth normals
+  const grid=(nu,nv,f,keep)=>{
+    const P=[],N=[],id=(i,j)=>i*(nv+1)+j,F=[],from=out.length/6;
+    for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){P.push(X(f(i/nu,j/nv,i,j)));N.push([0,0,0])}
+    for(let i=0;i<nu;i++)for(let j=0;j<nv;j++)for(const t of[[id(i,j),id(i+1,j),id(i+1,j+1)],[id(i,j),id(i+1,j+1),id(i,j+1)]]){
+      const[a,b,c]=t.map(k=>P[k]),u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+      const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];if(Math.hypot(...n)<1e-9)continue;
+      for(const k of t)for(let q=0;q<3;q++)N[k][q]+=n[q];
+      if(!keep||keep((i+.5)/nu,(j+.5)/nv))F.push(t)}
+    P.forEach((p,k)=>{const l=Math.hypot(...N[k])||1;out.push(p[0],p[1],p[2],N[k][0]/l,N[k][1]/l,N[k][2]/l)});
+    for(const t of F)idx.push(from+t[0],from+t[1],from+t[2]);
+  };
+  const cat=(a,b,c,d,t)=>.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t);
+  const curve=(P,u)=>{const n=P.length-1,k=Math.min(n-1,Math.floor(u*n)),t=u*n-k,g=i=>P[clamp(i,0,n)];return P[0].map((_,q)=>cat(g(k-1)[q],g(k)[q],g(k+1)[q],g(k+2)[q],t))};
+  const keyed=(K,z)=>{let i=0;while(i<K.length-2&&z>K[i+1][0])i++;const a=K[i],b=K[i+1],h=b[0]-a[0],t=clamp((z-a[0])/h,0,1),p=K[Math.max(0,i-1)],n=K[Math.min(K.length-1,i+2)];
+    return a.slice(1).map((v,q)=>{q++;const m0=i?(b[q]-p[q])/(b[0]-p[0]):(b[q]-a[q])/h,m1=i<K.length-2?(n[q]-a[q])/(n[0]-a[0]):(b[q]-a[q])/h,t2=t*t,t3=t2*t;
+      return(2*t3-3*t2+1)*v+(t3-2*t2+t)*h*m0+(3*t2-2*t3)*b[q]+(t3-t2)*h*m1})};
+  const lathe=(prof,segs,r=(k,v)=>v)=>grid(prof.length-1,segs,(u,v,i,j)=>{const[x,R]=prof[i],a=v*Math.PI*2,q=r(j,R,i);return[x,Math.sin(a)*q,Math.cos(a)*q]});
+  const rbox=(x,y,z,sx,sy,sz,b=.02,n=3)=>{n=Math.max(3,n);for(let f=0;f<6;f++)grid(n,n,(u,v,i,j)=>{
+    const s=f&1?1:-1,a=[0,0,0],d=f>>1;const h=[sx/2,sy/2,sz/2],at=(k,ax)=>k===0?-1:k===n?1:(2*(k-1)/(n-2)-1)*Math.max(0,1-b/h[ax]); // a row of points where each bevel starts
+    a[d]=s;a[(d+1)%3]=at(i,(d+1)%3);a[(d+2)%3]=at(j,(d+2)%3);const p=a.map((q,i)=>q*h[i]),c=p.map((q,i)=>clamp(q,-Math.max(0,h[i]-b),Math.max(0,h[i]-b))),e=p.map((q,i)=>q-c[i]),l=Math.hypot(...e)||1,B=Math.min(b,...h);
+    return[x+c[0]+e[0]/l*B,y+c[1]+e[1]/l*B,z+c[2]+e[2]/l*B]})};
+  const ball=(x,y,z,rx,ry,rz,n=20)=>grid(n,n*2,(u,v)=>{const a=(u-.5)*Math.PI,b=v*Math.PI*2;return[x+Math.cos(a)*Math.cos(b)*rx,y+Math.sin(a)*ry,z+Math.cos(a)*Math.sin(b)*rz]});
+  const ring=(x,y,z,R,r,n=40)=>grid(n,12,(u,v)=>{const a=u*Math.PI*2,b=v*Math.PI*2,q=R+Math.cos(b)*r;return[x+Math.cos(a)*q,y+Math.sin(a)*q,z+Math.sin(b)*r]}); // faces backwards
+
+  // Shell: cross-sections along the car [z, half width, floor, shoulder, deck]
+  const BODY=[[0,.86,.35,.73,.77],[.1,.93,.31,.78,.815],[.45,.975,.22,.82,.83],[.85,1,.17,.83,.83],[1.4,.955,.16,.76,.8],[2.2,.92,.16,.69,.75],[3,.945,.16,.68,.71],[3.45,.97,.17,.67,.655],[3.9,.93,.2,.57,.56],[4.25,.83,.25,.45,.45],[4.4,.68,.31,.39,.4]];
+  const rim=(z,v)=>{const[w,b,s,d]=keyed(BODY,z),side=v<.5?-1:1,u=1-Math.abs(v*2-1);
+    const[x,y]=curve([[0,b],[w*.55,b],[w*.9,b+.01],[w*.985,b+.09],[w,lerp(b,s,.5)],[w*.985,s-.09],[w*.9,s-.012],[w*.6,lerp(s,d,.6)],[0,d]],u);return[side*x,y]};
+  add('body','paint','shell',()=>{
+    grid(150,112,(u,v)=>{const z=u*4.4;return[...rim(z,v),z]});
+    for(const[z,s]of[[0,-1],[4.4,1]])grid(12,112,(u,v)=>{const[x,y]=rim(z,v),t=1-u;return[x*t,.56*(z?0:1)*u+(z?.36*u:0)+y*t,z+s*.03*(1-t**6)]})});
+  // Cabin, split into painted frame and glass along its own grid lines
+  const TOP=[[.62,.6,.8],[1.05,.7,.94],[1.55,.75,1.09],[2,.765,1.14],[2.35,.76,1.105],[2.7,.73,.95],[3.08,.66,.71]];
+  const cab=(u,v)=>{const z=.62+u*2.46,[w,t]=keyed(TOP,z),side=v<.5?-1:1,q=1-Math.abs(v*2-1),k=w*.72;
+    const[x,y]=curve([[w,.66],[w*.95,lerp(.66,t,.42)],[w*.84,lerp(.66,t,.8)],[k,t-.022],[k*.5,t-.004],[0,t]],q);return[side*x,y,z]};
+  const isGlass=(u,v)=>{const z=.62+u*2.46,q=1-Math.abs(v*2-1);
+    if(q>.66)return(z>.86&&z<1.56)||(z>2.24&&z<2.98);
+    return q>.12&&q<.5&&((z>1.15&&z<1.68)||(z>1.78&&z<2.6))};
+  add('body','paint','cabin frame',()=>grid(96,80,cab,(u,v)=>!isGlass(u,v)));
+  // Wing, mirrors, bumper trim in body colour
+  const foil=(w,y,z,c,h,mat)=>grid(24,20,(u,v)=>{const a=v*Math.PI*2,k=(1-Math.cos(a))/2,t=.6*(.2969*Math.sqrt(k)-.126*k-.3516*k*k+.2843*k**3-.1015*k**4)*h*8;
+    return[(u*2-1)*w,y+(Math.sin(a)>0?1:-.6)*t+.05*(1-k)-.02*Math.sin(k*3.14)+.03*(u*2-1)**2,z+k*c]});
+  add('body','paint','wing',()=>{foil(.93,1.0,-.04,.36,.075);for(const s of[-1,1])rbox(s*.945,1.0,.13,.025,.17,.42,.012)});
+  add('body','carbon','wing stays',()=>{for(const s of[-1,1])move(([x,y,z])=>[x,y,z+(y-.9)*-.35],()=>rbox(s*.46,.905,.2,.03,.2,.16,.012))});
+  add('body','paint','mirrors',()=>{for(const s of[-1,1]){ball(s*.985,.86,2.5,.1,.062,.075,14);rbox(s*.88,.81,2.52,.16,.025,.05,.012,3)}});
+  add('body','chrome','mirror glass',()=>{for(const s of[-1,1])ball(s*.985,.86,2.44,.082,.048,.022,12)});
+  // Tail
+  add('body','carbon','tail panel',()=>rbox(0,.615,-.012,1.56,.2,.06,.028,10));
+  const LAMPS=[-.63,-.4,.4,.63];
+  add('body','tail','tail lamps',()=>{for(const x of LAMPS)ball(x,.615,-.036,.078,.078,.04,20)});
+  add('body','chrome','lamp rings',()=>{for(const x of LAMPS){ring(x,.615,-.044,.085,.009,48);ring(x,.615,-.074,.03,.004,28)}});
+  add('body','glow','reversing lamps',()=>{for(const s of[-1,1])rbox(s*.515,.42,-.03,.1,.022,.02,.008,3)});
+  add('body','plate','number plate',()=>rbox(0,.615,-.05,.36,.105,.014,.006,4));
+  add('body','carbon','plate marks',()=>[-.12,-.08,-.04,.03,.07,.11].forEach((x,i)=>rbox(x,.615,-.06,.02,i%2?.05:.058,.006,.003,2)));
+  add('body','carbon','diffuser',()=>{move(([x,y,z])=>[x,y+(z<.3?(.3-z)*.32:0),z],()=>rbox(0,.215,.3,1.24,.05,.64,.02,8));for(let i=-3;i<=3;i++)rbox(i*.17,.275,.16,.014,.1,.34,.005,3);rbox(0,.335,.03,1.3,.05,.08,.02,8)});
+  add('body','chrome','exhausts',()=>{for(const s of[-1,1])for(const o of[-.07,.07])move(([x,y,z])=>[s*.42+o+y,.295+z,.02-x],()=>lathe([[-.1,.05],[.075,.054],[.09,.05],[.075,.043],[-.06,.042]],32))});
+  add('body','carbon','exhaust bores',()=>{for(const s of[-1,1])for(const o of[-.07,.07])ball(s*.42+o,.295,.03,.042,.042,.012,10)});
+  add('body','carbon','engine vents',()=>{for(let i=0;i<6;i++)move(([x,y,z])=>[x,y+(z-.25-i*.075)*.5,z],()=>rbox(0,.838+Math.min(i,4)*.002,.25+i*.075,.84-i*.02,.012,.055,.005,5))});
+  // Sides, nose, arches
+  add('body','carbon','trim',()=>{for(const s of[-1,1]){rbox(s*.925,.17,2.15,.07,.05,1.75,.02,6);rbox(s*.945,.56,1.42,.05,.2,.2,.02);}
+    rbox(0,.19,4.3,1.4,.03,.3,.012,6);rbox(0,.32,4.39,.9,.1,.06,.02,6)});
+  add('body','carbon','arch liners',()=>{for(const z of AXLE)for(const s of[-1,1]){
+    grid(36,6,(u,v)=>{const a=(u*1.3-.15)*Math.PI;return[s*(.56+v*.4),WR+Math.sin(a)*.405,z+Math.cos(a)*.405]});
+    grid(36,8,(u,v)=>{const a=(u*1.16-.08)*Math.PI,b=v*Math.PI*2;return[s*(.968+(z<1?.02:0)+Math.cos(b)*.014),WR+Math.sin(a)*(.405+Math.sin(b)*.016),z+Math.cos(a)*(.405+Math.sin(b)*.016)]});
+    grid(4,30,(u,v)=>{const a=v*Math.PI*2;return[s*.56,Math.max(.18,WR+Math.sin(a)*.41*u),z+Math.cos(a)*.41*u]})}});
+  add('body','head','headlamps',()=>{for(const s of[-1,1]){ball(s*.68,.52,4.08,.13,.05,.14,16);ball(s*.5,.5,4.16,.05,.04,.06,12)}});
+  // Interior, seen through the glass
+  add('body','cabin','interior',()=>{rbox(0,.62,1.9,1.2,.12,1.9,.04,6);rbox(0,.8,2.72,1.15,.16,.24,.05,6);
+    for(const s of[-1,1]){move(([x,y,z])=>[x,y,z-(y-.7)*.25],()=>{rbox(s*.3,.82,1.72,.4,.42,.12,.05,6);rbox(s*.3,1.0,1.7,.2,.1,.09,.035,5)})}
+    grid(40,10,(u,v)=>{const a=u*Math.PI,b=v*Math.PI*2;return[Math.cos(a)*(.52+Math.cos(b)*.02),.68+Math.sin(a)*(.38+Math.cos(b)*.02),1.5+Math.sin(b)*.02]})});
+  add('body','helmet','driver',()=>{ball(-.3,.965,1.92,.1,.11,.12,18);ball(-.3,.76,1.92,.19,.13,.12,14)});
+  // Wheel: tyre with cut tread, rim, ten split spokes, brake disc
+  const tr=[[-.1,.2],[-.135,.235],[-.142,.28],[-.132,.317],[-.112,.332],[-.062,.336],[-.058,.324],[-.046,.324],[-.042,.337],[0,.339],[.042,.337],[.046,.324],[.058,.324],[.062,.336],[.112,.332],[.132,.317],[.142,.28],[.135,.235],[.1,.2]];
+  add('wheel','rubber','tyre',()=>lathe(tr,108,(j,r,i)=>r-(r>.33&&(j+(i>9?2:0))%6===0?.011:0)));
+  add('wheel','rim','rim',()=>{lathe([[-.11,.205],[-.12,.222],[.112,.228],[.134,.224],[.134,.212],[.1,.205],[.02,.2],[-.11,.198]],72);
+    for(let k=0;k<20;k++){const a=(k>>1)/10*Math.PI*2+(k&1?.085:-.085);move(([x,y,z])=>{const t=y/.2,q=z*(1-.35*t);return[x+.045*t,y*Math.cos(a)-q*Math.sin(a),y*Math.sin(a)+q*Math.cos(a)]},()=>rbox(.055,.125,0,.03,.17,.026,.008,4))}
+    lathe([[.05,.0],[.105,.02],[.1,.045],[.06,.06],[.03,.06]],36)});
+  add('wheel','chrome','brake disc',()=>{lathe([[-.03,.05],[-.03,.165],[-.005,.165],[-.005,.05]],60)});
+  add('hub','glow','caliper',()=>rbox(-.012,.12,-.09,.07,.09,.13,.02,5));
+  add('body','glass','glass',()=>grid(96,80,(u,v)=>{const p=cab(u,v);return[p[0]*.994,p[1]-.003,p[2]]},isGlass));
+  const tri=parts.reduce((t,p)=>t+p.n/3*(p.node==='body'?1:4),0);
+  return{data:new Float32Array(out),idx:new Uint32Array(idx),parts,tri};
+}
+let garage=null, live=true, coarse=false; // the renderer once ready; live: draw the player's car in 3D each frame; coarse: fewer rival angles
+function openGarage(){
+  const CW=640,CH=420,cv=document.createElement('canvas');cv.width=CW;cv.height=CH;
+  const gl=cv.getContext('webgl',{alpha:true,antialias:true,depth:true,preserveDrawingBuffer:false});if(!gl||!gl.getExtension('OES_element_index_uint'))return null;
+  const car=buildCar(),TILT=9.5*Math.PI/180,D=9;
+  const VS=`attribute vec3 a,b;uniform mat3 R;uniform vec3 T,view;uniform vec4 fit;varying vec3 P,N,O;varying float w;
+void main(){O=a;vec3 p=R*a+T-vec3(0.,0.,${AXLE[0]});vec3 n=R*b;float s=sin(view.x),c=cos(view.x);
+  P=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);N=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
+  float y=P.y*view.z+P.z*view.y,z=P.z*view.z-P.y*view.y;w=${D}.+z;
+  gl_Position=vec4(P.x*fit.x+fit.z*w,y*fit.y+fit.w*w,(w*20.-96.)/12.,w);}`;
+  const CUT=`if(cut>.5&&abs(O.x)>.55&&min(length(O.zy-vec2(${AXLE[0]},${WR})),length(O.zy-vec2(${AXLE[1]},${WR})))<.402)discard;`;
+  const FD=`precision highp float;varying vec3 P,N,O;varying float w;uniform float cut;
+void main(){${CUT}float d=clamp((w-5.)/10.,0.,.9999)*255.;gl_FragColor=vec4(floor(d)/255.,fract(d),0.,1.);}`;
+  const FS=`precision highp float;varying vec3 P,N,O;varying float w;
+uniform float cut,brake,px;uniform int m;uniform vec3 tint,L,eye;uniform sampler2D depth;
+float at(vec2 q){vec4 t=texture2D(depth,q);return t.a<.5?99.:5.+10.*(t.r*255.+t.g)/255.;}
+float hash(vec2 p){return fract(52.98*fract(dot(p,vec2(.0671,.00584))));}
+// SSAO from the car's own depth: how much nearby surface stands in front of this point
+float ao(){float o=0.,k=hash(gl_FragCoord.xy)*6.28;
+  for(int i=0;i<11;i++){float f=float(i),r=sqrt((f+.5)/11.),t=f*2.4+k;vec2 q=gl_FragCoord.xy+vec2(cos(t),sin(t))*r*px*.17;
+    float d=w-at(q/vec2(${CW}.,${CH}.));o+=smoothstep(.012,.12,d)*(1.-smoothstep(.45,1.3,d));}
+  float low=1.-smoothstep(.0,.42,P.y); // the road blocks light from below
+  return clamp(1.-o/11.*1.15,.12,1.)*(1.-.45*low);}
+// Evening sky and road around the car, for reflections
+vec3 env(vec3 r){float s=max(dot(normalize(r.xz+1e-4),normalize(L.xz)),0.);
+  vec3 h=mix(vec3(.72,.7,.68),vec3(1.05,.68,.36),s),z=vec3(.3,.52,.64),k=mix(h,z,smoothstep(0.,.6,r.y));
+  return mix(vec3(.23,.21,.22)*(1.+r.y*.4),k,smoothstep(-.03,.05,r.y));}
+void main(){${CUT}
+  vec3 V=normalize(eye-P),n=normalize(N);if(dot(n,V)<0.)n=-n;
+  vec3 r=reflect(-V,n),H=normalize(L+V);float nl=max(dot(n,L),0.),nv=max(dot(n,V),0.),nh=max(dot(n,H),0.),A=m==1?1.:ao();
+  vec3 amb=mix(vec3(.3,.27,.27),vec3(.74,.78,.82),n.y*.5+.5)+vec3(.2,.19,.18)*max(-n.z,0.),sun=vec3(1.25,.92,.58);
+  vec3 base=tint;float f0=.05,gloss=1.,spec=120.,alpha=1.;vec3 add=vec3(0.);
+  if(m==0){ // paint with a clear coat, and shut lines between the panels
+    float side=step(.8,abs(O.x)),g=min(abs(O.z-1.56),abs(O.z-2.72));
+    float line=side*step(O.y,.8)*step(.24,O.y)*(1.-smoothstep(.004,.012,g));
+    base*=1.-.75*line;gloss=1.-line;f0=.1;}
+  else if(m==1){base=vec3(.03,.06,.07);f0=.1;alpha=.6;}
+  else if(m==2){base=vec3(.085,.087,.095);f0=.02;gloss=.25;spec=12.;}
+  else if(m==3){base=vec3(.2);f0=.65;}
+  else if(m==4){base=vec3(.055,.06,.068);f0=.04;gloss=.45;spec=40.;}
+  else if(m==5){float q=.75+.25*sin(O.y*420.);base=vec3(.5,.02,.02)*q;add=vec3(1.,.13,.05)*(.22+brake*1.25)*q*(.45+.55*nv);f0=.08;}
+  else if(m==6){base=vec3(.93,.9,.8);f0=.03;gloss=.3;}
+  else if(m==7){base=vec3(.8);add=vec3(.35,.33,.28);f0=.2;}
+  else if(m==8){base=vec3(.14,.12,.12);gloss=.1;spec=8.;}
+  else if(m==9){base=vec3(.34,.33,.33);f0=.4;spec=60.;}
+  else if(m==10){base=O.y>.86&&O.z<1.86&&abs(O.x+.3)<.03?vec3(.9,.2,.12):vec3(.9,.88,.84);}
+  else{base=O.y<.45&&abs(O.x)>.45&&O.z<0.?vec3(.85,.82,.78):vec3(.85,.62,.1);}
+  float F=f0+(1.-f0)*pow(1.-nv,5.);
+  vec3 c=base*(amb*A+sun*nl*mix(.5,1.,A))*(1.-F*gloss*.5)+env(r)*F*gloss*mix(.35,1.,A)+sun*pow(nh,spec)*gloss*(m==0||m==1||m==3?.9:.25)*A+add;
+  if(m==1)alpha=clamp(alpha+F,0.,.95);
+  gl_FragColor=vec4(min(c,1.)*alpha,alpha);}`;
+  const prog=(fs)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(p,o)}
+    gl.bindAttribLocation(p,0,'a');gl.bindAttribLocation(p,1,'b');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return null;
+    const u={};for(const k of['R','T','view','fit','cut','brake','px','m','tint','L','eye','depth'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
+  const deep=prog(FD),lit=prog(FS);if(!deep||!lit)return null;
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,car.data,gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,car.idx,gl.STATIC_DRAW);
+  for(const i of[0,1]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12)}
+  const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,CW,CH,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  const fb=gl.createFramebuffer(),rb=gl.createRenderbuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,CW,CH);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rb);
+  gl.enable(gl.DEPTH_TEST);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  const rx=a=>{const c=Math.cos(a),s=Math.sin(a);return[1,0,0,0,c,s,0,-s,c]},ry=a=>{const c=Math.cos(a),s=Math.sin(a);return[c,0,-s,0,1,0,s,0,c]},rz=a=>{const c=Math.cos(a),s=Math.sin(a);return[c,s,0,-s,c,0,0,0,1]};
+  const mul=(a,b)=>{const o=[];for(let j=0;j<3;j++)for(let i=0;i<3;i++)o.push(a[i]*b[j*3]+a[i+3]*b[j*3+1]+a[i+6]*b[j*3+2]);return o};
+  const sT=Math.sin(TILT),cT=Math.cos(TILT);
+  // k: canvas pixels per unit; the ground under the rear axle lands on (cx, by)
+  const render=({yaw=0,roll=0,dive=0,lift=0,steer=0,spin=0,brake=0,tint,k,cx,by})=>{
+    if(gl.isContextLost())return null;
+    const body=mul(rz(roll),rx(dive)),nodes=[];
+    for(const[a,z]of AXLE.entries())for(const s of[-1,1])nodes.push([mul(ry((a?steer:0)+(s<0?Math.PI:0)),rx(s<0?-spin:spin)),[s*.835,WR,z],mul(ry((a?steer:0)+(s<0?Math.PI:0)),rx(0))]);
+    const sun=sunAt(),Lw=norm([sun.x/sun.f,sun.y/sun.f,1]);
+    for(const[g,f]of[[deep,fb],[lit,null]]){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.viewport(0,0,CW,CH);gl.clearColor(0,0,0,0);gl.disable(gl.BLEND);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(g.p);
+      const u=g.u;gl.uniform3f(u.view,yaw,sT,cT);gl.uniform4f(u.fit,k*D*2/CW,k*D*2/CH,cx*2/CW-1,1-by*2/CH);
+      if(g===lit){gl.uniform1f(u.brake,brake);gl.uniform1f(u.px,k);gl.uniform3fv(u.tint,tint);gl.uniform3fv(u.L,Lw);gl.uniform3f(u.eye,0,sT*D,-cT*D);gl.uniform1i(u.depth,0)}
+      for(const p of car.parts){
+        if(p.mat===M.glass){if(g===deep)continue;gl.enable(gl.BLEND);gl.depthMask(false)}
+        gl.uniform1f(u.cut,p.cut?1:0);if(g===lit)gl.uniform1i(u.m,p.mat);
+        if(p.node==='body'){gl.uniformMatrix3fv(u.R,false,body);gl.uniform3f(u.T,0,lift,0);gl.drawElements(gl.TRIANGLES,p.n,gl.UNSIGNED_INT,p.s)}
+        else for(const[R,T,h]of nodes){gl.uniformMatrix3fv(u.R,false,p.node==='hub'?h:R);gl.uniform3fv(u.T,T);gl.drawElements(gl.TRIANGLES,p.n,gl.UNSIGNED_INT,p.s)}
+      }
+    }
+    return cv;
+  };
+  // Where a point on the car lands, in the units render() was given
+  const spot=(x,y,z,yaw,k,cx,by)=>{z-=AXLE[0];const s=Math.sin(yaw),c=Math.cos(yaw),X=x*c+z*s,Z=z*c-x*s,q=D/(D+Z*cT-y*sT)*k;return[cx+X*q,by-(y*cT+Z*sT)*q]};
+  // Time it once. If a live car would eat the frame, the player's car uses stills like the rivals do.
+  const px=new Uint8Array(4),shot=()=>{render({tint:[1,0,0],k:288,cx:320,by:387});gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px)};
+  shot();const t0=performance.now();shot();shot();const ms=(performance.now()-t0)/2;if(ms>14){live=false;coarse=true}
+  return{ms,sT,render,spot,tri:car.tri,parts:car.parts.length,CW,CH};
+}
+const rgb=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)/255,(n>>8&255)/255,(n&255)/255]};
+// Rivals: the same model photographed from nine angles in each colour
+const YAWS=9,YAW=.145,fleet=[];
+function photograph(id,i){
+  const k=104,by=300,yaw=(i-(YAWS-1)/2)*YAW,cx=320;
+  let lo=1e9,hi=-1e9,up=1e9;for(const x of[-1.02,1.02])for(const z of[-.1,4.45])for(const y of[0,1.2]){const[a,b]=garage.spot(x,y,z,yaw,k,cx,by);lo=Math.min(lo,a);hi=Math.max(hi,a);up=Math.min(up,b)}
+  lo=Math.floor(lo-4);up=Math.floor(up-4);const w=Math.ceil(hi+4)-lo,h=by+16-up,src=garage.render({yaw,tint:rgb(COL[id]),k,cx,by,spin:id});
+  return src&&{img:make(w,h,g=>{g.drawImage(src,lo,up,w,h,0,0,w,h);age(g,w,h,30+id,.7,.45)}),w:w/k,off:(w/2+lo-cx)/k,foot:16/k};
+}
+function album(id,done){ // one angle at a time, so the game keeps running meanwhile
+  const set=[],want=coarse?[4,2,6]:[4,3,5,2,6,1,7,0,8];let n=0;
+  const next=()=>{
+    if(!garage)return done();
+    const i=want[n++],v=photograph(id,i);if(!v)return done();
+    set[i]=v;if(n<want.length)return setTimeout(next,4);
+    const near=q=>want.reduce((b,w)=>Math.abs(w-q)<Math.abs(b-q)?w:b);
+    fleet[id]=Array.from({length:YAWS},(_,q)=>set[near(q)]);done()};
+  next();
+}
+
 /* ---------- Race state: plain JSON, so it can survive a page update ---------- */
 let S=null, best={};
 try{best=JSON.parse(localStorage.getItem('corniche-best'))||{}}catch{}
@@ -633,7 +838,7 @@ function draw(dt){
   for(const r of S.cars){const i=Math.floor(mod(r.d,LEN)/SEG)%N;(bySeg.get(i)||bySeg.set(i,[]).get(i)).push(r)}
   const sprite=(img,sx,sy,w,cl)=>{const hh=w*img.height/img.width,top=sy-hh;if(top>=cl||sx+w/2<-20||sx-w/2>W+20||w<1.5)return;
     const vis=Math.min(1,(cl-top)/hh);c.drawImage(img,0,0,img.width,img.height*vis,sx-w/2,top,w,hh*vis)};
-  let drawn=false;
+  rivalSprite=sprite;let drawn=false;
   for(let i=view.length-1;i>=0;i--){
     const{s,a,e,clip:cl}=view[i];
     if(!drawn&&(view[i].n-frac)*SEG<=PZ-SEG){hero(dt);drawn=true}
@@ -650,6 +855,7 @@ function draw(dt){
     const rs=bySeg.get(s.i);
     if(rs){rs.sort((m,n)=>n.d-m.d);for(const r of rs){const f=mod(r.d,SEG)/SEG,sc=lerp(a.s,e.s,f);
       const cw=CARW*sc*U;if(!near)sprite(underCar,lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U+cw*.02,cw*1.28,cl+cw*.05);
+      if(!near&&rival(r,a,e,f,sc,cl,easeShade(r,mod(r.d-cam,LEN),dt)))continue;
       if(!near)sprite(carArt[r.id][r.turn+1],lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,CARW*sc*U,cl);
       if(!near){const z=mod(r.d-cam,LEN);c.globalAlpha=easeShade(r,z,dt);sprite(carShade[r.turn+1],lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,cw,cl);c.globalAlpha=1}}}
   }
@@ -669,6 +875,32 @@ function gantry(a,cl){
   c.fillStyle='#ffd35c';c.textAlign='center';c.textBaseline='middle';c.font=`${t*.62}px "Racing Sans One","Arial Black",sans-serif`;c.fillText('Corniche Rush',a.x,a.y-hh-t*.56);
   c.restore();
 }
+const pose={roll:0,dive:0,v:0,spin:0,stop:0};
+function hero3d(p,pct,dt){
+  if(!garage)return false;
+  const yaw=p.turn*pct*.17,q=garage.CW/360,step=Math.min(1,dt*7),acc=dt?clamp((p.v-pose.v)/dt/MAX,-1,1):0;pose.v=p.v;
+  pose.roll+=(p.turn*pct*.05-pose.roll)*step;pose.dive+=(-acc*.03-pose.dive)*step;pose.stop+=((p.brake?1:0)-pose.stop)*Math.min(1,dt*18);pose.spin=mod(pose.spin+p.v*dt/(WR*270),Math.PI*2);
+  const spot=(x,y,z)=>garage.spot(x,y,z,yaw,PXU,180,218);
+  if(live){const src=garage.render({yaw,roll:pose.roll,dive:pose.dive,lift:calm?0:Math.sin(p.d*.011)*.006*pct,steer:p.turn*.32,spin:pose.spin,brake:pose.stop,tint:rgb(COL[0]),k:PXU*q,cx:180*q,by:218*q});
+    if(!src)return false;hg.drawImage(src,0,0,360,garage.CH/q)}
+  else{const set=fleet[0];if(!set)return false;const i=clamp(Math.round(yaw/YAW),-1,1)+(YAWS-1)/2,f=set[i],w=f.w*PXU,h=w*f.img.height/f.img.width;hg.drawImage(f.img,180+f.off*PXU-w/2,218+f.foot*PXU-h,w,h)}
+  age(hg,360,300,30,.7,.4);
+  if(pose.stop>.05)for(const x of[-.63,-.4,.4,.63]){const[X,Y]=spot(x,.615,-.05),g=hg.createRadialGradient(X,Y,2,X,Y,30);g.addColorStop(0,`rgba(255,90,40,${pose.stop*.75})`);g.addColorStop(1,'rgba(255,40,20,0)');hg.fillStyle=g;hg.fillRect(X-30,Y-30,60,60)}
+  if(p.boost)for(const s of[-1,1]){const[X,Y]=spot(s*.42,.295,-.08),l=12+Math.random()*16;oval(hg,'#2fd0ff80',X,Y+l*.35,19,l);oval(hg,'#d8f6ff',X,Y+l*.1,9,l*.5)}
+  return true;
+}
+const booth=make(560,300,()=>{}),bg2=booth.getContext('2d');
+function rival(r,a,e,f,sc,cl,shade){ // picks the photograph that matches the angle it is seen from
+  const set=fleet[r.id];if(!set)return false;
+  const wx=q=>(q.x-W/2)/(q.s*U),x1=wx(a),x2=wx(e),z=CAMD/sc,yaw=Math.atan(((x2-x1)/SEG*z-lerp(x1,x2,f)-(r.x-S.p.x)*ROAD)/CAMH*garage.sT);
+  const v=set[clamp(Math.round(yaw/YAW)+(YAWS-1)/2,0,YAWS-1)],k=270*sc*U,x=lerp(a.x,e.x,f)+sc*ROAD*U*r.x,y=lerp(a.y,e.y,f)+sc*30*U;
+  let img=v.img;
+  if(shade>.04&&k>14){bg2.globalCompositeOperation='copy';bg2.drawImage(img,0,0);bg2.globalCompositeOperation='source-atop';bg2.globalAlpha=shade;bg2.fillStyle=COOL;bg2.fillRect(0,0,560,300);bg2.globalAlpha=1;
+    const w=v.w*k,h=w*img.height/img.width,top=y+v.foot*k-h,vis=clamp((cl-top)/h,0,1),X=x+v.off*k;if(vis>0&&X+w/2>-20&&X-w/2<W+20)c.drawImage(booth,0,0,img.width,img.height*vis,X-w/2,top,w,h*vis)}
+  else rivalSprite(img,x+v.off*k,y+v.foot*k,v.w*k,cl);
+  return true;
+}
+let rivalSprite;
 function hero(dt){
   const p=S.p,w=CARW/PZ*CAMD*U,k=w/360,off=Math.abs(p.x)>1.02,pct=p.v/MAX;
   const bob=calm?0:(Math.random()-.5)*pct*(off?7:1.6),y=base+30*U/CAMH;
@@ -677,8 +909,8 @@ function hero(dt){
   if(dt&&pct>.1&&(off||slip)&&!calm)for(const m of[-1,1])dust.push({x:W/2+m*w*.38,y:y-6,vx:(Math.random()-.5)*90-p.turn*60,vy:-30-Math.random()*70,r:w*.05,a:.6,n:Math.random()*4|0,c:off?'#d9b98c':'#eef4f2'});
   c.save();c.translate(W/2,y+bob);c.rotate(p.turn*pct*.025);c.scale(k,k);c.translate(-180,-222);
   hg.setTransform(2,0,0,2,0,0);hg.clearRect(0,0,360,300);
-  if(p.boost)for(const x of[98,262]){const l=30+Math.random()*34;oval(hg,'#2fd0ff90',x,200+l*.3,20,l*.8);oval(hg,'#fff',x,200,9,l*.4)}
-  car(hg,COL[0],p.turn*pct,p.brake);age(hg,360,300,30);dim(hg,CARAO[Math.round(clamp(p.turn*pct,-1,1)*4)+4],360,230);
+  if(p.boost)for(const x of[98,262]){const l=30+Math.random()*34;if(garage)continue;oval(hg,'#2fd0ff90',x,200+l*.3,20,l*.8);oval(hg,'#fff',x,200,9,l*.4)}
+  if(!hero3d(p,pct,dt)){car(hg,COL[0],p.turn*pct,p.brake);age(hg,360,300,30);dim(hg,CARAO[Math.round(clamp(p.turn*pct,-1,1)*4)+4],360,230)}
   const sh=easeShade(p,PZ,dt);hg.globalCompositeOperation='source-atop';hg.globalAlpha=sh;hg.fillStyle=COOL;hg.fillRect(0,0,360,300);hg.globalAlpha=1;hg.globalCompositeOperation='source-over';
   c.drawImage(underCar,-50,185,460,48);c.drawImage(heroC,0,0,360,300);c.restore();
   for(let i=dust.length;i--;){const d=dust[i];d.x+=d.vx*dt;d.y+=d.vy*dt;d.r+=w*.22*dt;d.a-=dt*1.3;if(d.a<=0){dust.splice(i,1);continue}c.globalAlpha=d.a*.6;c.drawImage(PUFF[d.c][d.n],d.x-d.r,d.y-d.r,d.r*2,d.r*2);c.globalAlpha=1}
@@ -834,10 +1066,10 @@ for(const id of['pL','pR','pN','pB']){const e=$(id);
 // On a slow device draw fewer pixels; if that does not help (a 30 Hz screen, say), go back to full sharpness.
 let fN=0,fT=0,prev=0,tuned=false;
 function tune(dt){
-  if(tuned||paused||dt>=.1||!dt)return;
-  fT+=dt;if(++fN<75)return;const avg=fT/fN;fN=fT=0;
+  if(tuned||paused||!dt)return;
+  fT+=dt;if(++fN<75&&(fT<1.6||fN<8))return;const avg=fT/fN;fN=fT=0;
   if(prev&&avg>prev*.93){qual=Math.min(1,qual/.8);if(qual===1&&avg<1/27)rays=9;tuned=true;size();return}
-  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else{if(avg>1/45)road=null;tuned=qual<1}
+  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else{if(avg>1/45){road=null;live=false}tuned=qual<1}
 }
 const DT=1/60;let last=0,acc=0;
 function frame(t){
@@ -854,14 +1086,16 @@ function boot(d){
   if(d?.S?.mode==='race'&&!d.S.over){S=d.S;show();draw(0);hud(0);pause(true)}else menu();
   requestAnimationFrame(frame);
   // Built a piece at a time after the first picture is up
-  const jobs=[],made=[];for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
+  const jobs=[()=>{garage=openGarage()}],made=[];
+  for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
   jobs.push(()=>{road=asphalt()});
-  (function next(){const j=jobs.shift();if(j)setTimeout(()=>{j();next()},40)})();
+  for(let i=0;i<12;i++)jobs.push(go=>{album(i,go);return true});
+  (function next(){const j=jobs.shift();if(j)setTimeout(()=>{if(j(next)!==true)next()},20)})();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get S(){return S},get lit(){return!!(rocks&&road)},step,pilot,start,draw,LEN,MAX}; // for automated checks
+window.racing={set live(v){live=v},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,start,draw,LEN,MAX}; // for automated checks
 }
 </script>
 </body>
