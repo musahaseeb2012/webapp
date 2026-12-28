@@ -77,6 +77,9 @@ li.me{background:var(--red);color:#fff;font-weight:700}li.me i{background:#fff!i
   #menu h1{font-size:44px;margin-top:0}#menu p{margin-bottom:8px}#menu>div{padding:12px 16px}#menu .keys{margin-top:8px}
   .card{align-items:start}.card>div{width:min(640px,100%);padding:16px}ol{columns:2}
   .touch #dash{right:calc(var(--r) + 96px);bottom:var(--b);top:auto;width:130px}}
+/* Same noise on every panel, button and bar; the script fills in the images */
+button,#menu>div,.card>div,.row span,#place,#clock,#dash,#tank,#tank i,#lights,#lights i,#menu h1,li.me{background-image:var(--grain,none),var(--pa,none),var(--pb,none)!important;background-size:512px,610px,377px!important}
+#menu h1{background-color:var(--paper);color:transparent;-webkit-background-clip:text;background-clip:text;text-shadow:none;filter:drop-shadow(0 .05em 0 var(--red)) drop-shadow(0 .045em 0 var(--ink));padding:0 .12em .04em}
 </style>
 </head>
 <body>
@@ -167,8 +170,33 @@ for(let i=8;i<N;i++){
 const cans={};
 for(let i=170;i<N;i+=165)cans[i]=[-.55,.5,0][(i/5|0)%3];
 
-/* ---------- Sprites, lit from the left ---------- */
+/* ---------- Noise ----------
+   Tiles hold black or white at varying alpha, so they darken or lighten whatever is under them.
+   Two soft patch tiles are always laid at unrelated scales: their sum has no repeat in view. Grain goes on top. */
 function make(w,h,f){const e=document.createElement('canvas');e.width=w;e.height=h;f(e.getContext('2d'),w,h);return e}
+function tile(T,fn){return make(T,T,g=>{const m=g.createImageData(T,T),d=m.data;
+  for(let y=0,i=0;y<T;y++)for(let x=0;x<T;x++,i+=4){const v=fn(x/T,y/T);d[i]=d[i+1]=d[i+2]=v>0?255:0;d[i+3]=Math.min(255,Math.abs(v)*255)}
+  g.putImageData(m,0,0)})}
+function soft(cells){ // wrapping value noise, four octaves
+  const oct=[0,1,2,3].map(o=>{const n=cells<<o;return{n,a:.5**o,g:Float32Array.from({length:n*n},()=>rnd()*2-1)}});
+  return(u,v)=>{let t=0;for(const{n,a,g}of oct){
+    const x=u*n,y=v*n,i=x|0,j=y|0,p=x-i,q=y-j,e=p*p*(3-2*p),h=q*q*(3-2*q),i2=(i+1)%n,j2=(j+1)%n*n,j1=j*n;
+    t+=a*lerp(lerp(g[j1+i],g[j1+i2],e),lerp(g[j2+i],g[j2+i2],e),h)}return t}
+}
+const TP=512,TG=1024, patchA=tile(TP,soft(5)),patchB=tile(TP,soft(7)),grainT=tile(TG,()=>(rnd()+rnd()+rnd()-1.5)*.8);
+const [pA,pB,pG]=[patchA,patchB,grainT].map(t=>c.createPattern(t,'repeat')), mat=new DOMMatrix();
+const lay=(p,sx,sy,x,y)=>{mat.a=sx;mat.d=sy;mat.e=x;mat.f=y;p.setTransform(mat);return p};
+const SOFT=.2,FINE=.2;
+// Noise over the current path or a rect: ox, oy anchor it to the thing it is painted on, k is pixels per soft texel.
+function noise(g,fill,ox,oy,k,amt=1,gk=1){
+  const al=g.globalAlpha;
+  g.globalAlpha=al*SOFT*amt;g.fillStyle=lay(pA,k,k,ox,oy);fill();g.fillStyle=lay(pB,k*.618,k*.618,ox*1.3+91,oy*1.3+37);fill();
+  g.globalAlpha=al*FINE*amt;g.fillStyle=lay(pG,gk,gk,ox,oy);fill();g.globalAlpha=al;
+}
+// Paint noise into a finished sprite, keeping its outline. Each n gives a different piece of the noise.
+function age(g,w,h,n,k=.7,amt=1.1){g.save();g.globalCompositeOperation='source-atop';noise(g,()=>g.fillRect(0,0,w,h),-n*137.3,-n*211.9,k,amt);g.restore()}
+
+/* ---------- Sprites, lit from the left ---------- */
 const poly=(g,col,...p)=>{g.fillStyle=col;g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.fill()};
 const oval=(g,col,x,y,rx,ry)=>{g.fillStyle=col;g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.fill()};
 const box=(g,col,x,y,w,h,r=0)=>{g.fillStyle=col;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()};
@@ -201,6 +229,12 @@ const art={
   can:make(100,130,(g)=>{oval(g,'#07343f60',50,122,40,7);box(g,'#ffd35c',18,28,64,92,16);box(g,'#dd9a22',62,28,20,92,[0,16,16,0]);box(g,'#fff3c4',26,38,9,62,5);box(g,'#07343f',36,10,28,20,5);
     poly(g,'#e63422',54,46,34,80,48,80,42,106,66,70,52,70)})
 };
+// Several differently weathered copies of each, so neighbours never match
+const KIND={};Object.entries(art).forEach(([k,img],i)=>KIND[k]=Array.from({length:k==='can'?1:5},(_,v)=>make(img.width,img.height,(g,w,h)=>{g.drawImage(img,0,0);age(g,w,h,i*5+v+1,.7,k==='villa'?.75:1.1)})));
+const look=(k,i)=>KIND[k][(i*7+(i>>3))%KIND[k].length];
+const PUFF={};['#d9b98c','#eef4f2'].forEach((col,i)=>PUFF[col]=[0,1,2,3].map(v=>make(96,96,g=>{oval(g,col,48,48,46,46);age(g,96,96,60+i*4+v,.4)})));
+const sunArt=make(540,540,g=>{oval(g,'#fff3cf80',270,270,268,268);oval(g,'#fffbe9',270,270,170,170);age(g,540,540,71,1,.3)});
+const cloudArt=[0,1,2,3,4,5].map(v=>make(460,170,g=>{g.fillStyle='#ffffffd0';g.beginPath();g.ellipse(230,120,220,34,0,0,7);g.ellipse(180,96,80,42,0,0,7);g.ellipse(290,104,70,32,0,0,7);g.fill();age(g,460,170,80+v,.8,.6)}));
 function shade(hex,k){const n=parseInt(hex.slice(1),16);return'rgb('+[n>>16,n>>8&255,n&255].map(v=>Math.round(k<0?v*(1+k):v+(255-v)*k))+')'}
 // Rear view of a coupe in a 360 x 230 box. turn: -1..1 leans the cabin into the corner.
 function car(g,col,turn,brake){
@@ -225,7 +259,8 @@ function car(g,col,turn,brake){
 }
 const COL=['#e63422','#f5b82e','#1c6fd0','#fdfdfd','#16a085','#f27c93','#2d3e50','#ff8a1f','#8ed0e8','#7a9a3a','#8c2f39','#c9ccd1'];
 const NAMES=['You','Marchetti','Okafor','Lindqvist','Duval','Tanaka','Reyes','Novak','Adeyemi','Costa','Fischer','Moreau'];
-const carArt=COL.map(col=>[-1,0,1].map(t=>make(360,230,g=>car(g,col,t,0))));
+const carArt=COL.map((col,i)=>[-1,0,1].map(t=>make(360,230,g=>{car(g,col,t,0);age(g,360,230,30+i)})));
+const heroC=make(720,600,()=>{}),hg=heroC.getContext('2d');
 
 /* ---------- Race state: plain JSON, so it can survive a page update ---------- */
 let S=null, best={};
@@ -281,7 +316,7 @@ function step(dt,forced){
   if(off&&p.v>MAX*.32)p.v-=MAX*.85*dt;
   p.v=clamp(p.v,0,MAX*1.25); p.x=clamp(p.x,-2.1,s.zone==='s'?1.28:2.1);
   const before=p.d; p.d+=p.v*dt;
-  S.bg=mod(S.bg+s.curve*pct*dt*.02,1); S.shake=Math.max(0,S.shake-dt*2.5);
+  S.bg+=s.curve*pct*dt*.02; S.shake=Math.max(0,S.shake-dt*2.5);
   // Roadside objects and canisters in every segment crossed this step
   for(let i=Math.floor(before/SEG)+1;i<=Math.floor(p.d/SEG);i++){
     const q=segs[mod(i,N)],lap=Math.floor(i/N);
@@ -332,31 +367,52 @@ function step(dt,forced){
 }
 
 /* ---------- Drawing ---------- */
-let px=1,W=0,H=0,U=0,base=0,hor=0; const dust=[];
+let qual=1,px=1,W=0,H=0,U=0,base=0,hor=0; const dust=[];
 function size(){
-  const d=Math.min(devicePixelRatio||1,1.6);
+  const d=Math.min(devicePixelRatio||1,1.6)*qual;
   W=Math.max(1,innerWidth);H=Math.max(1,innerHeight);px=d;cv.width=W*d;cv.height=H*d;c.setTransform(d,0,0,d,0,0);
-  const tall=H>W;U=Math.min(H*.5,W*.62);base=H*(tall?.72:.93);hor=base-U;
+  const tall=H>W;U=Math.min(H*.5,W*.62);base=H*(tall?.72:.93);hor=base-U;bakeSky();
 }
 addEventListener('resize',()=>{size();if(S)draw(0)});
 const quad=(col,x1,y1,w1,x2,y2,w2)=>{c.fillStyle=col;c.beginPath();c.moveTo(x1-w1,y1);c.lineTo(x2-w2,y2);c.lineTo(x2+w2,y2);c.lineTo(x1+w1,y1);c.fill()};
 const strip=(col,a1,b1,y1,a2,b2,y2)=>{c.fillStyle=col;c.beginPath();c.moveTo(a1,y1);c.lineTo(a2,y2);c.lineTo(b2,y2);c.lineTo(b1,y1);c.fill()};
 const GROUND={s:['#ecd09a','#e4c58b'],h:['#8fae55','#85a34d'],t:['#e3c79c','#dabc8f']};
-function backdrop(h){
-  let g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#1f9dbd');g.addColorStop(.6,'#8fd6d3');g.addColorStop(1,'#ffe6b8');
-  c.fillStyle=g;c.fillRect(0,0,W,h+1);
+let sky,skyH=0;
+function bakeSky(){ // the sky never moves, so its noise is painted once per window size
+  const h=skyH=Math.ceil(hor+32);
+  sky=make(cv.width,Math.ceil(h*px),c=>{c.scale(px,px);
+  const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#1f9dbd');g.addColorStop(.6,'#8fd6d3');g.addColorStop(1,'#ffe6b8');
+  c.fillStyle=g;c.fillRect(0,0,W,h+1);noise(c,()=>c.fillRect(0,0,W,h+1),0,0,2.3,.55,1/px)});
+}
+function backdrop(h,land){ // land: where the ground begins; nothing below it shows
+  c.drawImage(sky,0,h-skyH,W,skyH);
   const R=Math.max(W,900),o=S.bg*R*2;
-  oval(c,'#fff3cf80',W*.24,h*.45,U*.27,U*.27);oval(c,'#fffbe9',W*.24,h*.45,U*.17,U*.17);
+  c.drawImage(sunArt,W*.24-U*.27,h*.45-U*.27,U*.54,U*.54);
   for(let i=0;i<6;i++){const x=mod(i*R*.37-o*.35,R*2.2)-R*.3,y=h*(.18+(i*37%50)/100),q=U*(.1+i%3*.04);
-    c.fillStyle='#ffffffd0';c.beginPath();c.ellipse(x,y,q*2.2,q*.34,0,0,7);c.ellipse(x-q*.5,y-q*.24,q*.8,q*.42,0,0,7);c.ellipse(x+q*.6,y-q*.16,q*.7,q*.32,0,0,7);c.fill()}
+    c.drawImage(cloudArt[i],x-q*2.3,y-q*1.2,q*4.6,q*1.7)}
   // Sea with headlands behind and in front
-  g=c.createLinearGradient(0,h,0,H);g.addColorStop(0,'#5cc3c4');g.addColorStop(.35,'#0f8f9c');c.fillStyle=g;c.fillRect(0,h,W,H-h);
+  const g=c.createLinearGradient(0,h,0,H);g.addColorStop(0,'#5cc3c4');g.addColorStop(.35,'#0f8f9c');c.fillStyle=g;const deep=Math.max(4,land-h+2);c.fillRect(0,h,W,deep);noise(c,()=>c.fillRect(0,h,W,deep),-o*.9,h,1.7,1,1/px);
   [['#9cc9c9',.34,.5,1.1],['#6fae9f',.2,.8,2.3]].forEach(([col,amp,f,ph])=>{
     c.fillStyle=col;c.beginPath();c.moveTo(0,h+2);
     for(let x=0;x<=W+12;x+=12){const a=(x+o*f)/R*Math.PI*2; // whole cycles over 2R, so the wrap has no seam
       const y=Math.sin(a+ph)*.5+Math.sin(a*2+ph*2)*.3+Math.sin(a*5+ph)*.1;c.lineTo(x,h+2-Math.max(0,y+.12)*U*amp)}
-    c.lineTo(W+12,h+2);c.fill()});
+    c.lineTo(W+12,h+2);c.fill();noise(c,()=>c.fill(),-o*f,h,1.1,.9,1/px)});
   c.fillStyle='#ffffff70';for(let i=0;i<9;i++)c.fillRect(mod(i*173-o*.9,W+80)-80,h+6+i*i*1.3,30+i*7,1.5);
+}
+// Noise on one stretch of ground, fixed to the world. Tall stretches are cut into slices so the perspective holds.
+const pow2=v=>2**Math.round(Math.log2(v));
+function rough(a,e,z1,z2,yb,yt,cam){
+  const q1=1/z1,q2=1/z2,span=a.y-e.y,m=Math.max(1,Math.ceil((yb-yt)/10));
+  for(let i=0,lo=yb;i<m;i++){
+    const hi=i===m-1?yt:Math.round((yb-(yb-yt)*(i+1)/m)*px)/px,y=(lo+hi)/2,f=(a.y-y)/span,q=lerp(q1,q2,f),z=1/q;
+    const g=span/(q1-q2)*q*q,k=CAMD*q*U,x=lerp(a.x,e.x,f),wz=cam+z; // px per unit along and across the road
+    const put=(p,T,ux,uz,off,al)=>{c.globalAlpha=al;c.fillStyle=lay(p,ux*k,-uz*g,x+off*k,y+mod(wz,T*uz)*g);c.fillRect(-20,hi,W+40,lo-hi)};
+    const far=clamp(1.25-z/34000,.25,1);
+    put(pA,TP,80,190,900,SOFT*far);put(pB,TP,47,113,-3100,SOFT*far);
+    put(pG,TG,pow2(1.1/k),pow2(1.1/g),0,FINE*.8); // grain keeps its size on screen, in steps, at any distance
+    lo=hi;
+  }
+  c.globalAlpha=1;
 }
 function draw(dt){
   const p=S.p,cam=p.d-PZ,z0=mod(cam,LEN),b=segs[Math.floor(z0/SEG)%N],frac=(z0%SEG)/SEG;
@@ -364,7 +420,6 @@ function draw(dt){
   c.save();
   if(S.shake>0&&!calm)c.translate((Math.random()-.5)*S.shake*12,(Math.random()-.5)*S.shake*10);
   const h=hor+clamp((camY-CAMH)*.012,-10,30);
-  backdrop(h);
   const view=[];let x=0,dx=-(b.curve*frac),clip=H+20;
   const proj=(wx,wy,wz)=>{const s=CAMD/wz;return{s,x:W/2+s*(wx-p.x*ROAD)*U,y:Math.round((hor+s*(camY-wy)*U)*px)/px,w:s*ROAD*U}};
   for(let n=0;n<DRAW;n++){
@@ -372,8 +427,12 @@ function draw(dt){
     const cx=x;x+=dx;dx+=s.curve;
     if(z1<=60)continue;
     const a=proj(cx,s.y1,z1),e=proj(x,s.y2,z2);
-    view.push({s,a,e,n,clip});
-    if(e.y>=a.y||e.y>=clip)continue;
+    const vis=e.y<a.y&&e.y<clip;
+    view.push({s,a,e,n,clip,vis,z1,z2,low:Math.min(a.y,clip)});if(vis)clip=e.y;
+  }
+  backdrop(h,clip);
+  for(const{s,a,e,n,clip,vis}of view){
+    if(!vis)continue;
     const odd=(s.i/4|0)%2,Y1=Math.min(a.y,clip+1/px),Y2=e.y;
     c.fillStyle=GROUND[s.zone][odd];c.fillRect(-20,Y2,W+40,Y1-Y2);
     if(s.zone==='s'){ // beach, wall and open water on the right
@@ -389,8 +448,8 @@ function draw(dt){
       if(odd)for(const l of[-.32,.32])quad('#f3ead6',a.x+a.w*l,Y1,a.w*.014,e.x+e.w*l,Y2,e.w*.014);
     }
     const fog=(n/DRAW)**3*.75;if(fog>.02){c.globalAlpha=fog;c.fillStyle='#cfe6d2';c.fillRect(-20,Y2,W+40,Y1-Y2);c.globalAlpha=1}
-    clip=e.y;
   }
+  for(const v of view)if(v.vis)rough(v.a,v.e,v.z1,v.z2,v.low,v.e.y,cam); // after every flat fill, so no strip edge is left bare
   // Far to near: scenery, rivals, then the player at their own depth
   const bySeg=new Map();
   for(const r of S.cars){const i=Math.floor(mod(r.d,LEN)/SEG)%N;(bySeg.get(i)||bySeg.set(i,[]).get(i)).push(r)}
@@ -402,8 +461,8 @@ function draw(dt){
     if(!drawn&&(view[i].n-frac)*SEG<=PZ-SEG){hero(dt);drawn=true}
     const near=(view[i].n-frac)*SEG<PZ*.55; // too close: would fill the lens
     if(!near){
-      for(const o of s.items)sprite(art[o.k],a.x+a.w*o.x,a.y,o.w*a.s*U,cl);
-      if(cans[s.i]!==undefined&&S.took[s.i]!==Math.floor((cam+view[i].n*SEG)/LEN))sprite(art.can,a.x+a.w*cans[s.i],a.y,300*a.s*U,cl);
+      for(const o of s.items)sprite(look(o.k,s.i),a.x+a.w*o.x,a.y,o.w*a.s*U,cl);
+      if(cans[s.i]!==undefined&&S.took[s.i]!==Math.floor((cam+view[i].n*SEG)/LEN))sprite(KIND.can[0],a.x+a.w*cans[s.i],a.y,300*a.s*U,cl);
       if(s.i===2)gantry(a,cl);
     }
     const rs=bySeg.get(s.i);
@@ -421,6 +480,7 @@ function gantry(a,cl){
   for(const k of[-1,1])box(c,k<0?'#fff7e8':'#cbbfa8',a.x+k*w-w*.03,a.y-hh,w*.06,hh);
   box(c,'#07343f',a.x-w*1.03,a.y-hh-t,w*2.06,t);
   const n=24,q=w*2.06/n;for(let i=0;i<n;i++)box(c,i%2?'#fff':'#e63422',a.x-w*1.03+i*q,a.y-hh-t*.14,q+.5,t*.14);
+  noise(c,()=>{c.fillRect(a.x-w*1.03,a.y-hh-t*1.14,w*2.06,t*1.14);for(const k of[-1,1])c.fillRect(a.x+k*w-w*.03,a.y-hh,w*.06,hh)},a.x,a.y,w/260);
   c.fillStyle='#ffd35c';c.textAlign='center';c.textBaseline='middle';c.font=`${t*.62}px "Racing Sans One","Arial Black",sans-serif`;c.fillText('Corniche Rush',a.x,a.y-hh-t*.56);
   c.restore();
 }
@@ -429,11 +489,12 @@ function hero(dt){
   const bob=calm?0:(Math.random()-.5)*pct*(off?7:1.6),y=base+30*U/CAMH;
   // Dust, tyre smoke
   const slip=Math.abs(at(p.d).curve)>4&&pct>.8;
-  if(dt&&pct>.1&&(off||slip)&&!calm)for(const m of[-1,1])dust.push({x:W/2+m*w*.38,y:y-6,vx:(Math.random()-.5)*90-p.turn*60,vy:-30-Math.random()*70,r:w*.05,a:.6,c:off?'#d9b98c':'#eef4f2'});
+  if(dt&&pct>.1&&(off||slip)&&!calm)for(const m of[-1,1])dust.push({x:W/2+m*w*.38,y:y-6,vx:(Math.random()-.5)*90-p.turn*60,vy:-30-Math.random()*70,r:w*.05,a:.6,n:Math.random()*4|0,c:off?'#d9b98c':'#eef4f2'});
   c.save();c.translate(W/2,y+bob);c.rotate(p.turn*pct*.025);c.scale(k,k);c.translate(-180,-222);
-  if(p.boost)for(const x of[98,262]){const l=30+Math.random()*34;oval(c,'#2fd0ff90',x,200+l*.3,20,l*.8);oval(c,'#fff',x,200,9,l*.4)}
-  car(c,COL[0],p.turn*pct,p.brake);c.restore();
-  for(let i=dust.length;i--;){const d=dust[i];d.x+=d.vx*dt;d.y+=d.vy*dt;d.r+=w*.22*dt;d.a-=dt*1.3;if(d.a<=0){dust.splice(i,1);continue}c.globalAlpha=d.a*.6;oval(c,d.c,d.x,d.y,d.r,d.r);c.globalAlpha=1}
+  hg.setTransform(2,0,0,2,0,0);hg.clearRect(0,0,360,300);
+  if(p.boost)for(const x of[98,262]){const l=30+Math.random()*34;oval(hg,'#2fd0ff90',x,200+l*.3,20,l*.8);oval(hg,'#fff',x,200,9,l*.4)}
+  car(hg,COL[0],p.turn*pct,p.brake);age(hg,360,300,30);c.drawImage(heroC,0,0,360,300);c.restore();
+  for(let i=dust.length;i--;){const d=dust[i];d.x+=d.vx*dt;d.y+=d.vy*dt;d.r+=w*.22*dt;d.a-=dt*1.3;if(d.a<=0){dust.splice(i,1);continue}c.globalAlpha=d.a*.6;c.drawImage(PUFF[d.c][d.n],d.x-d.r,d.y-d.r,d.r*2,d.r*2);c.globalAlpha=1}
 }
 
 /* ---------- Sound ---------- */
@@ -462,6 +523,8 @@ function thud(){if(!ac||S.mode==='demo')return;const s=ac.createBufferSource(),f
 function mute(v){muted=v;$('bMute').textContent=v?'Sound off':'Sound on';if(out)out.gain.value=v?0:.5;try{localStorage.setItem('corniche-mute',v?'1':'0')}catch{}}
 
 /* ---------- Interface ---------- */
+[['--pa',patchA,.055,TP],['--pb',patchB,.055,TP],['--grain',grainT,.13,TG]].forEach(([name,t,al,T])=>
+  make(T,T,g=>{g.globalAlpha=al;g.drawImage(t,0,0)}).toBlob(b=>b&&document.documentElement.style.setProperty(name,`url(${URL.createObjectURL(b)})`)));
 $('strip').innerHTML=[...COL.slice(1).map((k,i)=>[k,i+1]),[COL[0],0]].map(([k])=>`<i style="background:${k}"></i>`).join('');
 const dots=[...$('strip').children],put1=(id,v)=>{const e=$(id);if(e.textContent!==v)e.textContent=v};
 function hud(dt){
@@ -517,9 +580,17 @@ for(const id of['pL','pR','pN','pB']){const e=$(id);
   e.oncontextmenu=v=>v.preventDefault()}
 
 /* ---------- Loop ---------- */
+// On a slow device draw fewer pixels; if that does not help (a 30 Hz screen, say), go back to full sharpness.
+let fN=0,fT=0,prev=0,tuned=false;
+function tune(dt){
+  if(tuned||paused||dt>=.1||!dt)return;
+  fT+=dt;if(++fN<75)return;const avg=fT/fN;fN=fT=0;
+  if(prev&&avg>prev*.93){qual=Math.min(1,qual/.8);tuned=true;size();return}
+  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;size()}else tuned=qual<1;
+}
 const DT=1/60;let last=0,acc=0;
 function frame(t){
-  const dt=Math.min(.1,(t-last)/1000||0);last=t;
+  const dt=Math.min(.1,(t-last)/1000||0);last=t;tune(dt);
   if(!paused){
     if(!(calm&&S.mode==='demo'))for(acc+=dt;acc>=DT;acc-=DT)step(DT);
     draw(dt);if(S.mode==='race')hud(dt);hum();
