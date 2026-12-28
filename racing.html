@@ -712,7 +712,7 @@ function step(dt,forced){
   // Steering against the pull of the bend
   const dir=(k.r?1:0)-(k.l?1:0), grip=dt*2*Math.min(1,pct*1.6);
   p.turn+=(dir-p.turn)*Math.min(1,dt*9);
-  p.x+=p.turn*grip; p.x-=grip*pct*s.curve*.19;
+  p.x+=p.turn*grip; p.x-=grip*pct*s.curve*.19; p.side=grip/dt*(p.turn-pct*s.curve*.19); // sideways speed, for the motion blur
   // Speed
   let top=MAX*top0*(p.boost?1.22:p.draft?1.05:1);
   p.brake=!!k.brake;
@@ -874,6 +874,90 @@ function shafts(view,h,land){
     g.globalCompositeOperation='source-over';g.globalAlpha=.5;g.setTransform(m,0,0,m,X*k*(1-m),Y*k*(1-m));g.drawImage(a.e,0,0);[a,b]=[b,a]}
   beamNow=a.e;lay();
 }
+/* ---------- Motion blur ----------
+   Every point is smeared along the path it took across the screen while the shutter was open. A small map says how far
+   away each pixel is (or which rival it belongs to); a table turns that into a speed on screen, found by comparing where
+   the point is now with where it was a moment ago. The player's car is drawn afterwards, so it is never touched. */
+const SHUTTER=1/85, LONGEST=.055; // seconds open; longest smear as a share of the screen's width
+const DEEP=Math.log(DRAW*SEG/60), code=z=>clamp(1+180*Math.log(Math.max(z,60)/60)/DEEP,1,181), RIVAL=200; // map values: 0 backdrop, 1-181 distance, 200+ rivals
+const mapC=document.createElement('canvas'),mg2=mapC.getContext('2d'),lut=new Uint8Array(256*2*4),cutouts=new WeakMap();
+const cutout=img=>{let v=cutouts.get(img);if(!v){ // hard-edged outline of a picture, in black and in white
+  const w=Math.min(200,img.width),h=Math.max(1,Math.round(w*img.height/img.width));
+  const dark=make(w,h,g=>{g.drawImage(img,0,0,w,h);const m=g.getImageData(0,0,w,h),d=m.data;for(let i=0;i<d.length;i+=4){d[i]=d[i+1]=d[i+2]=0;d[i+3]=d[i+3]>70?255:0}g.putImageData(m,0,0)});
+  v=[dark,make(w,h,g=>{g.drawImage(dark,0,0);g.globalCompositeOperation='source-in';g.fillStyle='#fff';g.fillRect(0,0,w,h)})];cutouts.set(img,v)}return v};
+let smear=null; // the WebGL pass, once ready
+function openSmear(){
+  const cv=document.createElement('canvas'),gl=cv.getContext('webgl',{alpha:false,antialias:false,depth:false});if(!gl)return null;
+  const P=gl.createProgram();
+  for(const[type,src]of[[gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'],[gl.FRAGMENT_SHADER,`precision highp float;
+uniform sampler2D img,map,lut;uniform vec2 res,mid;uniform float px,cap;
+vec2 dither;float id(vec2 p){return floor(texture2D(map,(p+dither)/res).r*255.+.5);} // the map is coarse: jitter the lookup so its steps do not show
+vec3 move(float k,vec2 p){ // speed on screen, and how near it is
+  vec4 a=texture2D(lut,vec2((k+.5)/256.,.25))*255.,b=texture2D(lut,vec2((k+.5)/256.,.75))*255.;
+  vec2 v=(p-mid)*((b.r*256.+b.g)/65535.*4.-2.)+(vec2(a.r*256.+a.g,a.b*256.+a.a)/65535.*1024.-512.);
+  return vec3(v*min(1.,cap/max(length(v),.001)),b.b);}
+void main(){
+  vec2 p=vec2(gl_FragCoord.x/px,res.y-gl_FragCoord.y/px);
+  float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  dither=(vec2(j,fract(j*7.31+.37))-.5)*1.6;
+  float k=id(p);vec3 m=move(k,p);vec2 v=m.xy;
+  // Something nearer and faster close by smears over this pixel too, so outlines are soft on both sides
+  vec2 way=normalize(p-mid+.01);
+  for(int i=0;i<10;i++){float o=(float(i)-5.+j)*.1*cap;vec2 q=p+way*o;vec3 t=move(id(q),q);
+    if(t.z<m.z-6.&&length(t.xy)*.5>abs(o)&&length(t.xy)>length(v))v=t.xy;}
+  if(length(v)*px<1.){gl_FragColor=texture2D(img,p/res);return;}
+  vec4 c=vec4(0.);
+  for(int i=0;i<16;i++){vec2 q=p+v*((float(i)+j)/16.-.5);float s=id(q);
+    c+=vec4(texture2D(img,q/res).rgb,1.)*(s!=k&&(s>=${RIVAL}.||k>=${RIVAL}.)?.03:1.);} // rivals keep their colour to themselves
+  gl_FragColor=vec4(c.rgb/c.a,1.);
+}`]]){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(P,o)}
+  gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS))return null;gl.useProgram(P);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const l=gl.getAttribLocation(P,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
+  ['img','map','lut'].forEach((k,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.uniform1i(gl.getUniformLocation(P,k),i);
+    for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,i?gl.NEAREST:gl.LINEAR],[gl.TEXTURE_MAG_FILTER,i?gl.NEAREST:gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b)});
+  const u={};for(const k of['res','mid','px','cap'])u[k]=gl.getUniformLocation(P,k);
+  const send=(i,...a)=>{gl.activeTexture(gl.TEXTURE0+i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,...a)};
+  return()=>{
+    if(gl.isContextLost())return;const w=main.canvas.width,h=main.canvas.height;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h)}
+    send(0,gl.RGBA,gl.UNSIGNED_BYTE,main.canvas);send(1,gl.RGBA,gl.UNSIGNED_BYTE,mapC);send(2,256,2,0,gl.RGBA,gl.UNSIGNED_BYTE,lut);
+    gl.uniform2f(u.res,w/px,h/px);gl.uniform2f(u.mid,W/2,hor);gl.uniform1f(u.px,px);gl.uniform1f(u.cap,W*LONGEST);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(cv,0,0);c.restore();
+  };
+}
+const bend=cam=>{ // where the middle of the road lies at any distance, as draw() lays it out
+  const b=Math.floor(cam/SEG),X=new Float64Array(DRAW+3);let x=0,dx=-(segs[mod(b,N)].curve*mod(cam,SEG)/SEG);
+  for(let n=0;n<X.length;n++){X[n]=x;x+=dx;dx+=segs[mod(b+n,N)].curve}
+  return d=>{const f=clamp(d/SEG-b,0,X.length-1.001),i=f|0;return lerp(X[i],X[i+1],f-i)}};
+const roadY=d=>{const q=at(d);return lerp(q.y1,q.y2,mod(d,SEG)/SEG)};
+function trace(view,frac,bySeg){ // fill in the map and the table
+  const p=S.p,cam=p.d-PZ,go=p.v*SHUTTER,side=(p.side||0)*SHUTTER*ROAD,now=bend(cam),was=bend(cam-go),drop=roadY(p.d)-roadY(p.d-go),f=CAMD*U;
+  const row=(k,cx,cy,rate,near)=>{const a=Math.round(clamp((cx+512)/1024,0,1)*65535),b=Math.round(clamp((cy+512)/1024,0,1)*65535),q=Math.round(clamp((rate+2)/4,0,1)*65535),o=1024+k*4;
+    lut[k*4]=a>>8;lut[k*4+1]=a&255;lut[k*4+2]=b>>8;lut[k*4+3]=b&255;lut[o]=q>>8;lut[o+1]=q&255;lut[o+2]=near};
+  // z: distance now; own: how far the thing itself travelled. Anything on it obeys: shift = place * rate + drift.
+  const point=(k,z,own)=>{const z2=Math.max(z+go-own,30);
+    const cx=(was(cam+z-own)+side)-now(cam+z);row(k,-f/z2*cx,f/z2*drop,1-z/z2,code(z))};
+  row(0,-at(p.d).curve*p.v/MAX*.02*SHUTTER*Math.max(W,900),0,0,255);
+  for(let k=1;k<182;k++)point(k,60*Math.exp((k-1)/180*DEEP),0);
+  const s=1/2,g=mg2,w=Math.ceil(W*s),h=Math.ceil(H*s);if(mapC.width!==w||mapC.height!==h){mapC.width=w;mapC.height=h}
+  const grey=z=>{const v=Math.round(code(z));return`rgb(${v},${v},${v})`};
+  g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,w,h);g.imageSmoothingEnabled=false;
+  for(const v of view){if(!v.vis)continue;const y1=Math.ceil(v.low*s),y2=Math.floor(v.e.y*s);if(y1<=y2)continue;
+    if(y1-y2<3)g.fillStyle=grey(v.z1);else{const q=g.createLinearGradient(0,v.a.y*s,0,v.e.y*s);for(const t of[0,.25,.5,.75,1])q.addColorStop(t,grey(1/lerp(1/v.z1,1/v.z2,t)));g.fillStyle=q}
+    g.fillRect(0,y2,w,y1-y2)}
+  const stamp=(img,x,y,ww,cl,k)=>{const hh=ww*img.height/img.width,top=y-hh;if(top>=cl||x+ww/2<0||x-ww/2>W||ww*s<1.5)return;
+    const[a,b]=cutout(img),t=Math.min(1,(cl-top)/hh),q=[0,0,a.width,Math.max(1,a.height*t),(x-ww/2)*s,top*s,ww*s,hh*t*s];
+    g.globalCompositeOperation='source-over';g.globalAlpha=1;g.drawImage(a,...q);g.globalCompositeOperation='lighter';g.globalAlpha=k/255;g.drawImage(b,...q)};
+  for(let i=view.length-1;i>=0;i--){const{s:q,a,e,n,clip:cl,z1}=view[i];if((n-frac)*SEG<PZ*.55)continue;const k=Math.round(code(z1));
+    for(const o of q.items)stamp(o.k==='rock'&&rocks?rocks[(q.i*7+(q.i>>3))%ROCKS][2]:look(o.k,q.i),a.x+a.w*o.x,a.y,o.w*a.s*U,cl,k);
+    if(cans[q.i]!==undefined&&S.took[q.i]!==Math.floor((cam+n*SEG)/LEN))stamp(KIND.can[0],a.x+a.w*cans[q.i],a.y,300*a.s*U,cl,k);
+    if(q.i===2&&a.w>8){const W2=a.w*1.18,hh=a.w*.95,t=a.w*.24;g.globalCompositeOperation='source-over';g.globalAlpha=1;g.fillStyle=grey(z1);
+      for(const d of[-1,1])g.fillRect((a.x+d*W2-W2*.03)*s,(a.y-hh)*s,W2*.06*s,(Math.min(a.y,cl)-a.y+hh)*s);g.fillRect((a.x-W2*1.03)*s,(a.y-hh-t)*s,W2*2.06*s,t*1.14*s)}
+    const rs=bySeg.get(q.i);if(rs)for(const r of rs){const u=mod(r.d,SEG)/SEG,sc=lerp(a.s,e.s,u),j=RIVAL+S.cars.indexOf(r)*4,x=placed(r,a,e,u,sc);
+      point(j,Math.max(60,mod(r.d-cam,LEN)),r.v*SHUTTER);
+      if(x)stamp(x.v.img,x.x+x.v.off*x.k,x.y+x.v.foot*x.k,x.v.w*x.k,cl,j);else stamp(carArt[r.id][1],lerp(a.x,e.x,u)+sc*ROAD*U*r.x,lerp(a.y,e.y,u)+sc*30*U,CARW*sc*U,cl,j)}}
+  g.globalAlpha=1;
+}
 function draw(dt){
   const p=S.p,cam=p.d-PZ,z0=mod(cam,LEN),b=segs[Math.floor(z0/SEG)%N],frac=(z0%SEG)/SEG;
   const ps=at(p.d),pf=mod(p.d,SEG)/SEG,camY=CAMH+lerp(ps.y1,ps.y2,pf);
@@ -918,11 +1002,11 @@ function draw(dt){
   // Far to near: scenery, rivals, then the player at their own depth
   const sprite=(img,sx,sy,w,cl)=>{const hh=w*img.height/img.width,top=sy-hh;if(top>=cl||sx+w/2<-20||sx-w/2>W+20||w<1.5)return;
     const vis=Math.min(1,(cl-top)/hh);c.drawImage(img,0,0,img.width,img.height*vis,sx-w/2,top,w,hh*vis)};
-  rivalSprite=sprite;let drawn=false,back=view.length-1;const player=()=>{shafts(view,h,clip);hero(dt);drawn=true}; // rays pass behind the player's car
+  rivalSprite=sprite;let drawn=false,back=view.length-1;const late=[]; // rivals nearer than the player's car
   horizonMist(c,clip);
   for(let i=view.length-1;i>=0;i--){
     const{s,a,e,clip:cl}=view[i];
-    if(!drawn&&(view[i].n-frac)*SEG<=PZ-SEG)player()
+    if(!drawn&&(view[i].n-frac)*SEG<=PZ-SEG)drawn=true
     const near=(view[i].n-frac)*SEG<PZ*.55; // too close: would fill the lens
     if(!near){
       for(const o of s.items){const w=o.w*a.s*U*(FOOT[o.k]||0);if(w>14)sprite(underProp,a.x+a.w*o.x,a.y+w*.07,w,cl)}
@@ -934,14 +1018,16 @@ function draw(dt){
       if(s.i===2)gantry(a,cl);
     }
     const rs=bySeg.get(s.i);
-    if(rs){rs.sort((m,n)=>n.d-m.d);for(const r of rs){const f=mod(r.d,SEG)/SEG,sc=lerp(a.s,e.s,f);
+    const cars=()=>{rs.sort((m,n)=>n.d-m.d);for(const r of rs){const f=mod(r.d,SEG)/SEG,sc=lerp(a.s,e.s,f);
       const cw=CARW*sc*U;if(!near)sprite(underCar,lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U+cw*.02,cw*1.28,cl+cw*.05);
       if(!near&&rival(r,a,e,f,sc,cl,easeShade(r,mod(r.d-cam,LEN),dt)))continue;
       if(!near)sprite(carArt[r.id][r.turn+1],lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,CARW*sc*U,cl);
-      if(!near){const z=mod(r.d-cam,LEN);c.globalAlpha=easeShade(r,z,dt);sprite(carShade[r.turn+1],lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,cw,cl);c.globalAlpha=1}}}
+      if(!near){const z=mod(r.d-cam,LEN);c.globalAlpha=easeShade(r,z,dt);sprite(carShade[r.turn+1],lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,cw,cl);c.globalAlpha=1}}};
+    if(rs)drawn?late.push(cars):cars();
     if(s.i%slab===0){mist(c,view[i],view[back]);back=i-1}
   }
-  if(!drawn)player();
+  if(smear&&!calm&&p.v>MAX*.03){trace(view,frac,bySeg);smear()}
+  shafts(view,h,clip);hero(dt);for(const f of late)f(); // light rays pass behind the player's car
   c.fillStyle='rgba(255,140,50,.1)';c.fillRect(-20,-20,W+40,H+40); // everything takes a little of the sun's colour
   c.restore();
   if(p.boost&&!calm){c.strokeStyle='#ffffff90';c.lineWidth=2;c.beginPath();
@@ -1193,7 +1279,7 @@ function tune(dt){
   if(busy&&live){fN=fT=0;return} // a capable device: loading hiccups say nothing about its speed
   fT+=dt;if(++fN<75&&(fT<1.6||fN<8))return;const avg=fT/fN;fN=fT=0;
   if(prev&&avg>prev*.93&&avg<1/27){qual=Math.min(1,qual/.8);if(qual===1&&avg<1/27)rays=9;tuned=true;size();return}
-  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else{if(avg>1/45){road=null;live=false;slab=16}tuned=qual<1}
+  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else{if(avg>1/45){road=smear=null;live=false;slab=16}tuned=qual<1}
 }
 const DT=1/60;let last=0,acc=0;
 function frame(t){
@@ -1212,14 +1298,14 @@ function boot(d){
   // Built a piece at a time after the first picture is up
   const jobs=[()=>{garage=openGarage()}],made=[];
   for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
-  jobs.push(()=>{road=asphalt()});
+  jobs.push(()=>{road=asphalt()},()=>{smear=openSmear()});
   for(let i=0;i<12;i++)jobs.push(go=>{album(i,go);return true});
   (function next(){const j=jobs.shift();busy=!!j;if(j)setTimeout(()=>{if(j(next)!==true)next()},20)})();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={set live(v){live=v},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,start,draw,LEN,MAX}; // for automated checks
+window.racing={set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,start,draw,LEN,MAX}; // for automated checks
 }
 </script>
 </body>

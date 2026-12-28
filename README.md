@@ -71,3 +71,4 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 - The paint has a clear coat that mirrors the sky, sun and road markings (`COAT` in `racing.html` sets how glossy).
 - Puddles show a planar reflection: `reflectScene` draws the scene mirrored below the road, and the road shader shows it only where the wet mask is wet.
 - Height fog is drawn as world-fixed slabs between the scenery layers (`mist`; `FOG` is density, `FOGH` height). Light rays (`shafts`, `RAYPOWER`) are the sky smeared outwards from the sun past whatever blocks it.
+- Motion blur (`trace`, `smear`): each pixel is smeared by how far it moved on screen during `SHUTTER` seconds. The player's car is drawn after it. Off for reduced-motion users and on slow devices.
