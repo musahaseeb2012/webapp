@@ -30,8 +30,14 @@ h1,h2,.num{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:40
 #strip{position:absolute;left:30%;right:30%;top:calc(var(--t) + 62px);height:4px;border-radius:2px;background:#ffffffb0}
 #strip i{position:absolute;top:-4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:2px solid #fff}
 #strip i:last-child{top:-8px;width:20px;height:20px;margin-left:-10px;border-width:3px}
-#dash{position:absolute;right:var(--r);bottom:var(--b);width:clamp(150px,22vw,230px);text-align:right}
+#dash{position:absolute;right:var(--r);bottom:var(--b);width:clamp(196px,25vw,270px);text-align:right}
 #dash .num{font-size:clamp(44px,8vw,80px)}
+#cog{position:absolute;left:14px;top:10px;text-align:left;line-height:1}#cog small{display:block;font-size:14px;margin-bottom:4px}
+#dash #gear{font-size:clamp(30px,4.6vw,46px);color:var(--sun)}
+.touch #cog{top:8px}.touch #cog small{display:none}.touch #dash #gear{font-size:34px}
+#rev{height:12px;margin-top:6px;background:#07343fa0;-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(10% - 3px),#0000 0 10%);mask:repeating-linear-gradient(90deg,#000 0 calc(10% - 3px),#0000 0 10%)}
+#rev i{display:block;height:100%;background:#fff;transform-origin:left}
+#dash.up #rev i{background:#ff5a45}#dash.up #gear{color:#ff8a78}
 #tank{height:14px;background:#07343fa0;border-radius:7px;overflow:hidden;margin-top:4px}
 #tank i{display:block;height:100%;background:var(--sun);transform-origin:left;border-radius:7px}
 #msg{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:clamp(34px,7vw,64px)}
@@ -43,7 +49,8 @@ h1,h2,.num{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:40
 #pads{position:absolute;inset:auto var(--r) var(--b) var(--l);display:none;justify-content:space-between;align-items:end}
 .touch #pads{display:flex}
 #pads div{display:flex;gap:10px;align-items:end}
-#pads div:last-child{flex-direction:column}
+#pads .right>div{flex-direction:column}
+#pads #stick button{width:64px;line-height:1.1}body:not(.manual) #stick{display:none!important}
 #pads button{pointer-events:auto;touch-action:none;background:#07343fa8;color:#fff;border:2px solid #ffffffa0;border-radius:18px;width:78px;height:78px;padding:0;-webkit-touch-callout:none}
 #pads svg{width:34px;height:34px;fill:#fff;display:block;margin:auto}
 #pads #pN{background:var(--sun);color:var(--ink);border-color:#fff}
@@ -55,6 +62,7 @@ h1,h2,.num{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:40
 #menu>div{width:min(680px,100%);background:var(--paper);border-radius:16px;padding:18px 20px}
 #menu p{margin:0 0 14px}
 .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#boxes{margin-top:8px}
 .row label{position:relative;cursor:pointer}
 .row input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer;font-size:16px}
 .row span{display:grid;place-items:center;min-height:44px;padding:0 18px;border-radius:8px;border:2px solid var(--ink);font-weight:700}
@@ -72,11 +80,13 @@ ol{list-style:none;margin:12px 0 0;padding:0;font-variant-numeric:tabular-nums;f
 li{display:grid;grid-template-columns:30px 18px 1fr auto;gap:8px;align-items:center;padding:3px 8px;border-radius:6px}
 li i{width:14px;height:14px;border-radius:4px;box-shadow:0 0 0 1px #07343f60}
 li.me{background:var(--red);color:#fff;font-weight:700}li.me i{background:#fff!important}
-@media(max-width:600px){#lights{left:var(--l);top:calc(var(--t) + 160px);transform:none;gap:10px;padding:12px}#strip{left:16px;right:16px;top:calc(var(--t) + 138px)}.touch #dash{right:var(--r);bottom:auto;top:calc(var(--t) + 160px);width:140px}}
+@media(max-width:350px){#pads div{gap:6px}#pads button{width:68px}#pads #stick button{width:58px}.row span{padding:0 11px}}
+.touch.manual #dash{right:calc(var(--r) + 170px)}
+@media(max-width:600px){#lights{left:var(--l);top:calc(var(--t) + 160px);transform:none;gap:10px;padding:12px}#strip{left:16px;right:16px;top:calc(var(--t) + 138px)}.touch #dash,.touch.manual #dash{right:var(--r);bottom:auto;top:calc(var(--t) + 160px);width:160px}}
 @media(max-height:460px){
   #menu h1{font-size:44px;margin-top:0}#menu p{margin-bottom:8px}#menu>div{padding:12px 16px}#menu .keys{margin-top:8px}
   .card{align-items:start}.card>div{width:min(640px,100%);padding:16px}ol{columns:2}
-  .touch #dash{right:calc(var(--r) + 96px);bottom:var(--b);top:auto;width:130px}}
+  .touch #dash{right:calc(var(--r) + 96px);bottom:var(--b);top:auto;width:156px}.touch.manual #dash{right:auto;left:var(--l);bottom:auto;top:calc(var(--t) + 100px)}}
 /* Same noise on every panel, button and bar; the script fills in the images */
 button,#menu>div,.card>div,.row span,#place,#clock,#dash,#tank,#tank i,#lights,#lights i,#menu h1,li.me{background-image:var(--grain,none),var(--pa,none),var(--pb,none)!important;background-size:512px,610px,377px!important}
 #menu h1{background-color:var(--paper);color:transparent;-webkit-background-clip:text;background-clip:text;text-shadow:none;filter:drop-shadow(0 .05em 0 var(--red)) drop-shadow(0 .045em 0 var(--ink));padding:0 .12em .04em}
@@ -92,10 +102,11 @@ button,#menu>div,.card>div,.row span,#place,#clock,#dash,#tank,#tank i,#lights,#
   <div id="clock"><div class="num" id="time">0:00.0</div><div id="best"></div></div>
   <div id="lights" hidden><i></i><i></i><i></i></div>
   <div id="msg" class="num" role="status"></div>
-  <div id="dash"><div><span class="num" id="kmh">0</span> km/h</div><div id="tank"><i></i></div><div>Nitro</div></div>
+  <div id="dash"><div id="cog"><small>Gear</small><span class="num" id="gear">1</span></div><div><span class="num" id="kmh">0</span> km/h</div><div id="rev"><i></i></div><div id="tank"><i></i></div><div>Nitro</div></div>
   <div id="pads">
     <div><button id="pL" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M17 3v18L4 12z"/></svg></button><button id="pR" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M7 3v18l13-9z"/></svg></button></div>
-    <div><button id="pN">Nitro</button><button id="pB">Brake</button></div>
+    <div class="right"><div id="stick"><button id="pU" aria-label="Gear up">Gear<br>up</button><button id="pD" aria-label="Gear down">Gear<br>down</button></div>
+    <div><button id="pN">Nitro</button><button id="pB">Brake</button></div></div>
   </div>
 </section>
 
@@ -107,10 +118,14 @@ button,#menu>div,.card>div,.row span,#place,#clock,#dash,#tank,#tank i,#lights,#
       <label><input type="radio" name="lvl" id="lvl0" value="0"><span>Easy</span></label>
       <label><input type="radio" name="lvl" id="lvl1" value="1" checked><span>Normal</span></label>
       <label><input type="radio" name="lvl" id="lvl2" value="2"><span>Hard</span></label>
+    </div>
+    <div class="row" id="boxes" role="radiogroup" aria-label="Gearbox">
+      <label><input type="radio" name="box" id="boxM" value="m" checked><span>Manual gears</span></label>
+      <label><input type="radio" name="box" id="boxA" value="a"><span>Automatic</span></label>
       <button class="go" id="bStart">Start race</button>
     </div>
-    <p class="keys kb"><b>Arrows or WASD</b> drive, <b>Space</b> nitro, <b>P</b> pause, <b>M</b> sound. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
-    <p class="keys tc">The car accelerates by itself. Steer with your left thumb, brake and nitro with your right. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
+    <p class="keys kb"><b>Arrows or WASD</b> drive, <b>E</b> gear up, <b>Q</b> gear down, <b>Space</b> nitro, <b>P</b> pause, <b>M</b> sound. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
+    <p class="keys tc">The car accelerates by itself. Steer with your left thumb, brake, nitro and gears with your right. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
   </div>
 </main>
 
@@ -673,14 +688,14 @@ function album(id,done){ // one angle at a time, so the game keeps running meanw
 let S=null, best={};
 try{best=JSON.parse(localStorage.getItem('corniche-best'))||{}}catch{}
 const LEVEL=[{base:.80,step:.0145,band:.04},{base:.875,step:.0115,band:.04},{base:.93,step:.0095,band:.035}];
-function newRace(lvl,mode){
+function newRace(lvl,mode,manual=false){
   const slot=n=>({x:n%2?.48:-.48,d:-900-n*620});
   const cars=[];
   for(let i=1;i<12;i++){const g=slot(i-1),r=(i*5)%11; // shuffle pace through the grid a little
     cars.push({id:i,x:g.x,tx:g.x,d:g.d,v:0,pace:LEVEL[lvl].base+LEVEL[lvl].step*(11-i*.75-r*.25),fin:0,turn:0,wait:0})}
   const g=slot(11);
-  S={mode,lvl,t:0,cd:3.6,p:{x:g.x,d:g.d,v:0,turn:0,nitro:.5,fin:0,brake:false,boost:false,draft:false},cars,took:{},laps:[],lap0:0,place:12,shake:0,over:0,bg:0};
-  if(mode==='demo'){S.cd=0;S.p.d=3000;S.p.v=MAX*.6;S.p.x=0;cars.forEach((k,i)=>{k.d=4800+i*2600;k.v=MAX*.5})}
+  S={mode,lvl,manual,t:0,cd:3.6,p:{x:g.x,d:g.d,v:0,turn:0,nitro:.5,gear:0,cut:0,hot:0,low:0,fin:0,brake:false,boost:false,draft:false},cars,took:{},laps:[],lap0:0,place:12,shake:0,over:0,bg:0};
+  if(mode==='demo'){S.cd=0;S.p.d=3000;S.p.v=MAX*.6;S.p.gear=2;S.p.x=0;cars.forEach((k,i)=>{k.d=4800+i*2600;k.v=MAX*.5})}
 }
 const keys={}; let msgT=0;
 const say=(m,t=1.3)=>{$('msg').textContent=m;msgT=t};
@@ -694,6 +709,33 @@ function input(){
   const touch=document.body.classList.contains('touch');
   return{l:keys.ArrowLeft||keys.KeyA||keys.pL,r:keys.ArrowRight||keys.KeyD||keys.pR,
     brake:keys.ArrowDown||keys.KeyS||keys.pB,gas:keys.ArrowUp||keys.KeyW||(touch&&!keys.pB),nitro:keys.Space||keys.ShiftLeft||keys.ShiftRight||keys.pN};
+}
+/* ---------- Gearbox ----------
+   Each gear has a top speed. Pull is strongest from the middle of the rev range up; too low and the engine labours,
+   at the red line it stops pulling. The automatic keeps to an even, slightly gentler pull. */
+const GEARS=[.27,.46,.66,.86,1.25], PULL=[1.35,1.28,1.2,1.15,1.1], CUT=.13; // top speed of each gear (1 is 260 km/h); how hard each pulls; seconds without power per shift
+const revs=p=>p.v/MAX/GEARS[p.gear];
+function engage(g){const p=S.p;p.gear=g;p.cut=CUT;p.hot=0;clunk()}
+function shift(way){ // the player's own shift, up 1 or down -1
+  const p=S.p,g=p.gear+way;
+  if(!S.manual||S.mode!=='race'||S.cd>0||p.fin||S.over||g<0||g>=GEARS.length)return;
+  if(way<0&&p.v>MAX*GEARS[g]){say('Too fast for gear '+(g+1),.8);beep(150,.12);return} // it would over-rev
+  engage(g);
+}
+function gearbox(dt,auto){ // returns how hard the engine pulls
+  const p=S.p;p.cut=Math.max(0,p.cut-dt);
+  if(auto){
+    if(p.gear<4&&revs(p)>.94)engage(p.gear+1);
+    else if(p.gear&&p.v<MAX*GEARS[p.gear-1]*.74)engage(p.gear-1);
+    return 1;
+  }
+  const v=revs(p);
+  p.hot=v>.97&&p.gear<4?p.hot+dt:0;
+  if(p.hot>1.2){p.hot=-3;say(document.body.classList.contains('touch')?'Gear up':'Press E to shift up',1.2)}
+  p.low=p.gear&&v<.3?p.low+dt:0;
+  if(p.low>.7){p.low=-3;say(document.body.classList.contains('touch')?'Gear down':'Press Q to shift down',1.2)}
+  if(p.cut)return 0;
+  return PULL[p.gear]*(p.gear&&v<.55?.1+.9*(v/.55)**2:1);
 }
 function step(dt,forced){
   const p=S.p;
@@ -716,9 +758,10 @@ function step(dt,forced){
   p.x+=p.turn*grip; p.x-=grip*pct*s.curve*.19; p.side=grip/dt*(p.turn-pct*s.curve*.19); // sideways speed, for the motion blur
   // Speed
   let top=MAX*top0*(p.boost?1.22:p.draft?1.05:1);
+  const own=S.manual&&!auto,pull=gearbox(dt,!own);if(own)top=Math.min(top,MAX*GEARS[p.gear]);
   p.brake=!!k.brake;
   if(k.brake)p.v-=MAX*.75*dt;
-  else if(k.gas&&p.v<top)p.v=Math.min(top,p.v+MAX*dt*(p.boost?.55:.34*(1.15-pct*.85)));
+  else if(k.gas&&p.v<top)p.v=Math.min(top,p.v+MAX*dt*pull*(p.boost?.55:.34*(1.15-pct*.85)));
   else p.v-=MAX*(p.v>top&&k.gas?.12:.2)*dt;
   if(off&&p.v>MAX*.32)p.v-=MAX*.85*dt;
   p.v=clamp(p.v,0,MAX*1.25); p.x=clamp(p.x,-2.1,s.zone==='s'?1.28:2.1);
@@ -1297,14 +1340,15 @@ function audio(){
 }
 function hum(){
   if(!ac)return;const on=S.mode==='race'&&!S.over,p=S.p,v=p.v/MAX,now=ac.currentTime;
-  const gear=Math.min(4,Math.floor(v*5)),rev=clamp((v*5-gear)/(gear===4?1.3:1),0,1),f=v<.01?48:58+gear*9+rev*62;
+  const rev=clamp(revs(p),0,1),f=v<.01?48:52+p.gear*7+rev*78-(rev>.985&&p.gear<4?Math.random()*14:0); // it stutters on the limiter
   for(const[o,m]of eng)o.frequency.setTargetAtTime(f*m,now,.05);
   lp.frequency.setTargetAtTime(300+v*900+(p.boost?900:0),now,.08);
-  engG.gain.setTargetAtTime(on?.09+v*.05:0,now,.08);
+  engG.gain.setTargetAtTime(on?(p.cut?.03:.09+v*.05):0,now,p.cut?.02:.08);
   windG.gain.setTargetAtTime(on?(p.boost?.34:Math.abs(p.x)>1.02&&v>.1?.28:v*.06):0,now,.08);
 }
 function beep(f,t){if(!ac||S.mode==='demo')return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.3,n);g.gain.exponentialRampToValueAtTime(.001,n+t);o.connect(g).connect(out);o.start();o.stop(n+t)}
 function thud(){if(!ac||S.mode==='demo')return;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),n=ac.currentTime;s.buffer=hiss;f.type='lowpass';f.frequency.value=420;g.gain.setValueAtTime(.9,n);g.gain.exponentialRampToValueAtTime(.001,n+.3);s.connect(f).connect(g).connect(out);s.start(n,Math.random());s.stop(n+.3)}
+function clunk(){if(!ac||S.mode==='demo'||S.over)return;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),n=ac.currentTime;s.buffer=hiss;f.type='bandpass';f.frequency.value=1500;f.Q.value=2;g.gain.setValueAtTime(.35,n);g.gain.exponentialRampToValueAtTime(.001,n+.07);s.connect(f).connect(g).connect(out);s.start(n,Math.random());s.stop(n+.08)}
 function mute(v){muted=v;$('bMute').textContent=v?'Sound off':'Sound on';if(out)out.gain.value=v?0:.5;try{localStorage.setItem('corniche-mute',v?'1':'0')}catch{}}
 
 /* ---------- Interface ---------- */
@@ -1316,6 +1360,7 @@ function hud(dt){
   const p=S.p;put1('pos',String(S.place));put1('lap',`Lap ${clamp(Math.floor(p.d/LEN)+1,1,LAPS)} of ${LAPS}`);
   put1('time',fmt(p.fin||S.t));put1('best',S.laps.length?'Best lap '+fmt(Math.min(...S.laps)):'');
   put1('kmh',String(Math.round(p.v/MAX*260)));$('tank').firstChild.style.transform=`scaleX(${p.nitro})`;
+  put1('gear',String(p.gear+1));const rv=clamp(revs(p),0,1);$('rev').firstChild.style.transform=`scaleX(${rv})`;$('dash').classList.toggle('up',S.manual&&!p.fin&&p.gear<4&&rv>.88);
   const pr=d=>clamp(d/(LEN*LAPS),0,1)*100+'%';S.cars.forEach((r,i)=>dots[i].style.left=pr(r.d));dots[11].style.left=pr(p.d);
   if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';
   const l=$('lights');l.hidden=S.cd<=0&&S.t>.8;l.classList.toggle('go',S.cd<=0);
@@ -1325,18 +1370,19 @@ let paused=false;
 function show(id){for(const k of['menu','pause','done'])$(k).hidden=k!==id;$('hud').hidden=S.mode==='demo'||id==='done';}
 function clearKeys(){for(const k in keys)keys[k]=false;document.querySelectorAll('.down').forEach(e=>e.classList.remove('down'))}
 function start(){audio();const lvl=+document.querySelector('[name=lvl]:checked').value;try{localStorage.setItem('corniche-lvl',lvl)}catch{}
-  newRace(lvl,'race');paused=false;dust.length=0;clearKeys();$('msg').textContent='';show();cv.focus()}
+  const manual=$('boxM').checked;try{localStorage.setItem('corniche-box',manual?'m':'a')}catch{}document.body.classList.toggle('manual',manual);
+  newRace(lvl,'race',manual);paused=false;dust.length=0;clearKeys();$('msg').textContent='';show();cv.focus()}
 function menu(){newRace(1,'demo');paused=false;dust.length=0;$('msg').textContent='';show('menu');$('bStart').focus({preventScroll:true})}
 function pause(v){if(S.mode!=='race'||S.over||v===paused)return;paused=v;clearKeys();show(v?'pause':0);if(ac)v?ac.suspend():ac.resume();if(v)$('bResume').focus();else cv.focus()}
 function results(){
   const p=S.p,end=LAPS*LEN,rows=S.cars.map(r=>({n:NAMES[r.id],col:COL[r.id],t:r.fin||Math.max(p.fin+.1,S.t+(end-r.d)/(MAX*r.pace*.97))}));
   // rivals ahead at the flag keep their place
   rows.push({n:'You',col:COL[0],t:p.fin,me:1});rows.sort((a,b)=>a.t-b.t);
-  const place=rows.findIndex(r=>r.me)+1,lap=Math.min(...S.laps),k='l'+S.lvl,old=best[k],rec=!old||p.fin<old;
+  const place=rows.findIndex(r=>r.me)+1,lap=Math.min(...S.laps),k=(S.manual?'m':'l')+S.lvl,old=best[k],rec=!old||p.fin<old;
   if(rec){best[k]=p.fin;try{localStorage.setItem('corniche-best',JSON.stringify(best))}catch{}}
   const th=['th','st','nd','rd'][place<4?place:0];
   $('rTitle').textContent=place===1?'You won the race':`You finished ${place}${th}`;
-  $('rSub').textContent=`Best lap ${fmt(lap)}. `+(rec?(old?'New personal best, '+fmt(old-p.fin)+' faster.':'First time set at this level.'):`Personal best is ${fmt(old)}.`);
+  $('rSub').textContent=`Best lap ${fmt(lap)}. `+(rec?(old?'New personal best, '+fmt(old-p.fin)+' faster.':`First ${S.manual?'manual':'automatic'} time set at this level.`):`Personal best is ${fmt(old)}.`);
   $('table').innerHTML=rows.map((r,i)=>`<li${r.me?' class="me"':''}><span>${i+1}</span><i style="background:${r.col}"></i><span>${r.n}</span><span>${fmt(r.t)}</span></li>`).join('');
   show('done');$('bAgain').focus({preventScroll:true});
 }
@@ -1352,6 +1398,7 @@ addEventListener('keydown',e=>{
   if((e.code==='KeyP'||e.code==='Escape')&&!e.repeat){pause(!paused);return}
   if(paused)return;
   if(/^(Arrow|Space)/.test(e.code))e.preventDefault();
+  if(!e.repeat&&(e.code==='KeyE'||e.code==='KeyQ'))shift(e.code==='KeyE'?1:-1);
   keys[e.code]=true});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',clearKeys);
@@ -1362,6 +1409,11 @@ addEventListener('touchstart',touchOn,{once:true,passive:true});
 for(const id of['pL','pR','pN','pB']){const e=$(id);
   e.onpointerdown=v=>{v.preventDefault();try{e.setPointerCapture(v.pointerId)}catch{}keys[id]=true;e.classList.add('down')};
   e.onpointerup=e.onpointercancel=e.onlostpointercapture=()=>{keys[id]=false;e.classList.remove('down')};
+  e.oncontextmenu=v=>v.preventDefault()}
+
+for(const[id,way]of[['pU',1],['pD',-1]]){const e=$(id);
+  e.onpointerdown=v=>{v.preventDefault();e.classList.add('down');if(!paused)shift(way)};
+  e.onpointerup=e.onpointercancel=e.onpointerleave=()=>e.classList.remove('down');
   e.oncontextmenu=v=>v.preventDefault()}
 
 /* ---------- Loop ---------- */
@@ -1386,7 +1438,7 @@ function frame(t){
 function boot(d){
   tone=openTone();
   size();mute(muted);
-  try{const l=localStorage.getItem('corniche-lvl');if(l&&$('lvl'+l))$('lvl'+l).checked=true}catch{}
+  try{const l=localStorage.getItem('corniche-lvl');if(l&&$('lvl'+l))$('lvl'+l).checked=true;if(localStorage.getItem('corniche-box')==='a')$('boxA').checked=true}catch{}
   if(d?.S?.mode==='race'&&!d.S.over){S=d.S;show();draw(0);hud(0);pause(true)}else menu();
   requestAnimationFrame(frame);
   // Built a piece at a time after the first picture is up
@@ -1399,7 +1451,7 @@ function boot(d){
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,start,draw,LEN,MAX}; // for automated checks
+window.racing={get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,shift,revs,start,draw,LEN,MAX}; // for automated checks
 }
 </script>
 </body>
