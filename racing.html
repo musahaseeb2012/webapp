@@ -156,7 +156,7 @@ for(let i=8;i<N;i++){
   if(Math.abs(s.curve)>3.4&&i%8===0){put(i,s.curve>0?'arrowR':'arrowL',s.curve>0?-1.35:1.35,620);continue}
   if(s.zone==='s'){
     if(i%14===0)put(i,'palm',1.45,1500);
-    if(i%5===0)put(i,rnd()<.45?'rock':'cypress',-1.6-rnd()*2.6,rnd()*500+800);
+    if(i%5===0)put(i,...(rnd()<.45?['rock',-1.75-rnd()*2.4,rnd()*700+1000]:['cypress',-1.6-rnd()*2.6,rnd()*500+800]));
     if(i%37===0)put(i,'villa',-3.4,3000);
   }else if(s.zone==='h'){
     if(i%3===0)put(i,rnd()<.55?'cypress':'pine',side*(1.6+rnd()*4),900+rnd()*900);
@@ -235,6 +235,96 @@ const look=(k,i)=>KIND[k][(i*7+(i>>3))%KIND[k].length];
 const PUFF={};['#d9b98c','#eef4f2'].forEach((col,i)=>PUFF[col]=[0,1,2,3].map(v=>make(96,96,g=>{oval(g,col,48,48,46,46);age(g,96,96,60+i*4+v,.4)})));
 const sunArt=make(540,540,g=>{oval(g,'#fff3cf80',270,270,268,268);oval(g,'#fffbe9',270,270,170,170);age(g,540,540,71,1,.3)});
 const cloudArt=[0,1,2,3,4,5].map(v=>make(460,170,g=>{g.fillStyle='#ffffffd0';g.beginPath();g.ellipse(230,120,220,34,0,0,7);g.ellipse(180,96,80,42,0,0,7);g.ellipse(290,104,70,32,0,0,7);g.fill();age(g,460,170,80+v,.8,.6)}));
+/* ---------- Normal maps: a height field with cracks, turned into surface directions and lit per pixel ---------- */
+const smooth=(a,b,v)=>{v=clamp((v-a)/(b-a),0,1);return v*v*(3-2*v)};
+function cells(n){ // distance to the nearest border between random cells; borders are the cracks. Wraps.
+  const px=Float32Array.from({length:n*n},rnd),py=Float32Array.from({length:n*n},rnd);
+  return(u,v)=>{const x=u*n,y=v*n,i=Math.floor(x),j=Math.floor(y);let a=9,b=9;
+    for(let q=j-1;q<=j+1;q++)for(let p=i-1;p<=i+1;p++){const k=mod(q,n)*n+mod(p,n),dx=p+px[k]-x,dy=q+py[k]-y,d=dx*dx+dy*dy;if(d<a){b=a;a=d}else if(d<b)b=d}
+    return Math.sqrt(b)-Math.sqrt(a)}
+}
+const norm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)};
+// Boulders: flat facets, cracks and pitting. Each is lit from five viewing angles so highlights slide along the cracks.
+const VIEWS=5,ROCKS=4;
+function boulder(v){
+  const w=360,h=225,H=new Float32Array(w*h),D=new Float32Array(w*h),big=cells(4),small=cells(9),wob=soft(4),pit=soft(24);
+  const rim=[0,1,2,3,4,5,6].map(i=>{const t=(i+.15+rnd()*.7)/7*Math.PI;return[Math.cos(t),Math.sin(t),lerp(.94,.98,rnd())-Math.sin(t)*(.02+rnd()*.12),.9+rnd()*1.5]});
+  const face=[-.55,.05,.6].map(x=>[x+(rnd()-.5)*.3,.3+rnd()*.35,.6+rnd()*.12]);
+  for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){
+    const X=(x-w/2)/(w/2),Y=(h-10-y)/(w/2)+wob(x/w,.3)*.02;let t=9;
+    for(const[a,b,d,k]of rim)t=Math.min(t,(d-X*a-Y*b)*k);
+    for(const[a,b,d]of face)t=Math.min(t,d-(X*a+Y*b)*.6);
+    if(Y<0)t=-1;
+    const q=wob(x/w,y/w)*.035,u=x/w+q,z=y/w-q;
+    const c1=1-smooth(0,.09,big(u,z)),c2=(1-smooth(0,.1,small(u+.3,z)))*smooth(-.1,.5,wob(z,u));
+    D[i]=Math.max(c1,c2*.6);H[i]=t<=0?-1:t*w/2-D[i]*7+pit(x/w,y/w)*1.3;
+  }
+  const L=norm([-.74,.56,.36]);
+  return Array.from({length:VIEWS},(_,a)=>{
+    const V=norm([lerp(1.5,-.3,a/(VIEWS-1)),.25,1]),hv=norm(L.map((l,i)=>l+V[i]));
+    return make(w,h,g=>{const m=g.createImageData(w,h),d=m.data;
+      for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(H[i]<0)continue;
+        const at=k=>H[k]<0?H[i]:H[k];
+        let nx=(at(i-1)-at(i+1))/2,ny=(at(i+w)-at(i-w))/2;const l=1/Math.hypot(nx,ny,1);nx*=l;ny*=l;
+        const dif=Math.max(0,nx*L[0]+ny*L[1]+l*L[2]),spec=Math.max(0,nx*hv[0]+ny*hv[1]+l*hv[2])**22;
+        const k=(.36+dif*.92)*(1-D[i]*.5),cool=.12*(1-dif),o=i*4;
+        d[o]=218*k+spec*95;d[o+1]=178*k+spec*82+cool*60;d[o+2]=134*k+spec*56+cool*150;d[o+3]=255*Math.min(1,H[i]/2)}
+      g.putImageData(m,0,0);age(g,w,h,90+v,.7,.55);
+      g.globalCompositeOperation='destination-over';oval(g,'#07343f50',w/2,h-10,w*.49,9)})});
+}
+let rocks=null;
+/* Road: drawn by a small WebGL pass over the asphalt. Without WebGL the road simply keeps its painted noise. */
+const TN=1024,SPAN=4300; let road=null;
+function asphalt(){
+  const cv=document.createElement('canvas'),gl=cv.getContext('webgl',{alpha:true,antialias:false,depth:false});if(!gl)return null;
+  const F=new Float32Array(TN*TN),D=new Uint8Array(TN*TN),big=cells(6),small=cells(17),wob=soft(6),zone=soft(3);
+  for(let y=0,i=0;y<TN;y++)for(let x=0;x<TN;x++,i++){const u=x/TN,v=y/TN,q=wob(u,v)*.022,z=zone(v,u);
+    const a=(1-smooth(0,.02+.014*z,big(u+q,v-q)))*smooth(-.2,.3,z),b=(1-smooth(0,.045,small(u-q,v+q)))*smooth(.12,.55,z);
+    const k=Math.max(a,b*.75);D[i]=k*255;F[i]=-k*3.2+rnd()*.55}
+  const t=new Uint8Array(TN*TN*4),m=TN-1;
+  for(let y=0,i=0;y<TN;y++)for(let x=0;x<TN;x++,i++){
+    const nx=(F[y*TN+(x-1&m)]-F[y*TN+(x+1&m)])/2,ny=(F[(y-1&m)*TN+x]-F[(y+1&m)*TN+x])/2,l=127/Math.hypot(nx,ny,1);
+    t[i*4]=128+nx*l;t[i*4+1]=128+ny*l;t[i*4+2]=128+l;t[i*4+3]=D[i]}
+  const P=gl.createProgram();
+  for(const[type,src]of[[gl.VERTEX_SHADER,`attribute vec4 p;attribute vec2 q;varying vec2 w;varying vec2 e;
+void main(){gl_Position=vec4(p.xy*p.z,0.,p.z);w=q;e=vec2(p.w,p.z*1000.);}`],[gl.FRAGMENT_SHADER,`precision highp float;
+varying vec2 w;varying vec2 e;uniform sampler2D n;uniform vec3 L;
+vec4 look(float k){vec2 o=fract(sin(vec2(k,k+19.7)*12.9898)*4375.85);return texture2D(n,w/${SPAN}.+o);}
+void main(){
+  // Two copies, each shifted at random every ${SPAN} units and faded out where it shifts, so no crack pattern comes round again
+  float a=w.y/${SPAN}.,s=sin(3.14159*fract(a));
+  vec4 t=mix(look(floor(a+.5)+300.),look(floor(a)),smoothstep(.35,.65,s*s));
+  vec3 m=t.xyz*2.-1.,N=normalize(vec3(m.x,m.z,m.y));
+  vec3 V=normalize(vec3(-e.x,${CAMH}.,-e.y)),h=normalize(L+V);
+  float fade=1./(1.+e.y/7000.),d=(dot(N,L)/L.y-1.)*fade;
+  float sheen=pow(max(h.y,0.),26.),glint=pow(max(dot(N,h),0.),26.);
+  float lit=max(d,0.)*.34+glint*.3*fade+sheen*.1+max(glint-sheen,0.)*.8*fade,dark=max(-d,0.)*.3+t.a*.42*fade;
+  lit=min(lit,.85);gl_FragColor=vec4(vec3(1.,.93,.76)*lit,min(1.,lit+min(dark,.7)));
+}`]]){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(P,o)}
+  gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS))return null;gl.useProgram(P);
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,TN,TN,0,gl.RGBA,gl.UNSIGNED_BYTE,t);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  const an=gl.getExtension('EXT_texture_filter_anisotropic');if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  const buf=new Float32Array(DRAW*36);gl.bufferData(gl.ARRAY_BUFFER,buf.byteLength,gl.DYNAMIC_DRAW);
+  [['p',4,0],['q',2,16]].forEach(([k,n,o])=>{const l=gl.getAttribLocation(P,k);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,24,o)});
+  const uL=gl.getUniformLocation(P,'L');
+  return(view,cam,top)=>{
+    if(gl.isContextLost())return;
+    const w=Math.ceil(W*px),h=Math.ceil(H*px);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h)}
+    const from=cam-mod(cam,SPAN*256),f=U*CAMD;let n=0; // keep numbers small enough for the shader
+    const pt=(x,y,z,wx,wz)=>{buf[n++]=x/W*2-1;buf[n++]=1-y/H*2;buf[n++]=z/1000;buf[n++]=(x-W/2)*z/f;buf[n++]=wx;buf[n++]=wz};
+    for(const v of view){if(!v.vis)continue;const{a,e}=v;
+      const end=(y)=>{const t=(a.y-y)/(a.y-e.y),z=1/lerp(1/v.z1,1/v.z2,t);return[lerp(a.x,e.x,t),y,lerp(a.w,e.w,t),z]};
+      const[x1,y1,w1,z1]=end(v.low),[x2,y2,w2,z2]=end(e.y),g1=cam-from+z1,g2=cam-from+z2;
+      pt(x1-w1,y1,z1,-ROAD,g1);pt(x1+w1,y1,z1,ROAD,g1);pt(x2-w2,y2,z2,-ROAD,g2);
+      pt(x2-w2,y2,z2,-ROAD,g2);pt(x1+w1,y1,z1,ROAD,g1);pt(x2+w2,y2,z2,ROAD,g2)}
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,buf.subarray(0,n));
+    gl.uniform3fv(uL,norm([-.26*W/f,hor*.55/f,1])); // towards the sun where it is drawn
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,n/6);
+    const y=clamp(Math.floor(top*px),0,h-1);c.drawImage(cv,0,y,w,h-y,0,y/px,w/px,(h-y)/px);
+  };
+}
 function shade(hex,k){const n=parseInt(hex.slice(1),16);return'rgb('+[n>>16,n>>8&255,n&255].map(v=>Math.round(k<0?v*(1+k):v+(255-v)*k))+')'}
 // Rear view of a coupe in a 360 x 230 box. turn: -1..1 leans the cabin into the corner.
 function car(g,col,turn,brake){
@@ -450,6 +540,7 @@ function draw(dt){
     const fog=(n/DRAW)**3*.75;if(fog>.02){c.globalAlpha=fog;c.fillStyle='#cfe6d2';c.fillRect(-20,Y2,W+40,Y1-Y2);c.globalAlpha=1}
   }
   for(const v of view)if(v.vis)rough(v.a,v.e,v.z1,v.z2,v.low,v.e.y,cam); // after every flat fill, so no strip edge is left bare
+  if(road)road(view,cam,clip);
   // Far to near: scenery, rivals, then the player at their own depth
   const bySeg=new Map();
   for(const r of S.cars){const i=Math.floor(mod(r.d,LEN)/SEG)%N;(bySeg.get(i)||bySeg.set(i,[]).get(i)).push(r)}
@@ -461,7 +552,10 @@ function draw(dt){
     if(!drawn&&(view[i].n-frac)*SEG<=PZ-SEG){hero(dt);drawn=true}
     const near=(view[i].n-frac)*SEG<PZ*.55; // too close: would fill the lens
     if(!near){
-      for(const o of s.items)sprite(look(o.k,s.i),a.x+a.w*o.x,a.y,o.w*a.s*U,cl);
+      for(const o of s.items)if(o.k==='rock'&&rocks){
+        const X=a.x+a.w*o.x,set=rocks[(s.i*7+(s.i>>3))%ROCKS],v=clamp(((W/2-X)/(U*CAMD)+.3)/1.8,0,1)*(VIEWS-1),i=Math.min(VIEWS-2,v|0);
+        const q=c.globalAlpha;sprite(set[VIEWS-1-i],X,a.y,o.w*a.s*U,cl);c.globalAlpha=q*(v-i);sprite(set[VIEWS-2-i],X,a.y,o.w*a.s*U,cl);c.globalAlpha=q;
+      }else sprite(look(o.k,s.i),a.x+a.w*o.x,a.y,o.w*a.s*U,cl);
       if(cans[s.i]!==undefined&&S.took[s.i]!==Math.floor((cam+view[i].n*SEG)/LEN))sprite(KIND.can[0],a.x+a.w*cans[s.i],a.y,300*a.s*U,cl);
       if(s.i===2)gantry(a,cl);
     }
@@ -586,7 +680,7 @@ function tune(dt){
   if(tuned||paused||dt>=.1||!dt)return;
   fT+=dt;if(++fN<75)return;const avg=fT/fN;fN=fT=0;
   if(prev&&avg>prev*.93){qual=Math.min(1,qual/.8);tuned=true;size();return}
-  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;size()}else tuned=qual<1;
+  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;size()}else{if(avg>1/45)road=null;tuned=qual<1}
 }
 const DT=1/60;let last=0,acc=0;
 function frame(t){
@@ -602,11 +696,15 @@ function boot(d){
   try{const l=localStorage.getItem('corniche-lvl');if(l&&$('lvl'+l))$('lvl'+l).checked=true}catch{}
   if(d?.S?.mode==='race'&&!d.S.over){S=d.S;show();draw(0);hud(0);pause(true)}else menu();
   requestAnimationFrame(frame);
+  // Built a piece at a time after the first picture is up
+  const jobs=[],made=[];for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
+  jobs.push(()=>{road=asphalt()});
+  (function next(){const j=jobs.shift();if(j)setTimeout(()=>{j();next()},40)})();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get S(){return S},step,pilot,start,draw,LEN,MAX}; // for automated checks
+window.racing={get S(){return S},get lit(){return!!(rocks&&road)},step,pilot,start,draw,LEN,MAX}; // for automated checks
 }
 </script>
 </body>

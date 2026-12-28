@@ -63,3 +63,4 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 
 - Arrows or WASD drive, Space nitro, P pause, M sound. Touch controls appear on phones.
 - Three laps against eleven rivals, at three difficulty levels. Best times are kept in localStorage.
+- The road and rocks use normal maps generated at load. The road's needs WebGL; without it the road keeps its plain texture.
