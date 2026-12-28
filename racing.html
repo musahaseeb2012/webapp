@@ -170,6 +170,7 @@ for(let i=8;i<N;i++){
 const cans={};
 for(let i=170;i<N;i+=165)cans[i]=[-.55,.5,0][(i/5|0)%3];
 
+const smooth=(a,b,v)=>{v=clamp((v-a)/(b-a),0,1);return v*v*(3-2*v)};
 /* ---------- Noise ----------
    Tiles hold black or white at varying alpha, so they darken or lighten whatever is under them.
    Two soft patch tiles are always laid at unrelated scales: their sum has no repeat in view. Grain goes on top. */
@@ -229,14 +230,63 @@ const art={
   can:make(100,130,(g)=>{oval(g,'#07343f60',50,122,40,7);box(g,'#ffd35c',18,28,64,92,16);box(g,'#dd9a22',62,28,20,92,[0,16,16,0]);box(g,'#fff3c4',26,38,9,62,5);box(g,'#07343f',36,10,28,20,5);
     poly(g,'#e63422',54,46,34,80,48,80,42,106,66,70,52,70)})
 };
+/* ---------- Ambient occlusion ----------
+   SSAO run on each sprite's own depth map (brighter = nearer the viewer), once at load. A pixel darkens by how much
+   of its neighbourhood stands in front of it; anything far in front counts less, so outlines do not grow halos. */
+const AO=.95, TAPS=Array.from({length:28},(_,i)=>{const t=i*2.39996,q=Math.sqrt((i+.5)/28);return[Math.cos(t)*q,Math.sin(t)*q]});
+function occlude(Z,w,h,R,near,reach){
+  const o=new Float32Array(w*h),b=new Float32Array(w*h),tap=TAPS.map(([x,y])=>[Math.round(x*R),Math.round(y*R)]);
+  for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){let t=0;
+    for(const[p,q]of tap){const X=x+p,Y=y+q;if(X<0||Y<0||X>=w||Y>=h)continue;const d=Z[Y*w+X]-Z[i];
+      if(d>near*.15)t+=Math.min(1,d/near)*(d>reach?reach/d:1)}
+    o[i]=t/tap.length}
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;b[i]=(o[i]*4+(o[i-1]+o[i+1]+o[i-w]+o[i+w])*2+o[i-w-1]+o[i-w+1]+o[i+w-1]+o[i+w+1])/16}
+  return b;
+}
+function aoArt(w,h,paint,R){ // worked out at half size, stored as black at varying alpha
+  const W2=w>>1,H2=h>>1,Z=new Float32Array(W2*H2);
+  make(W2,H2,g=>{g.fillStyle='#000';g.fillRect(0,0,W2,H2);g.scale(.5,.5);paint(g);const d=g.getImageData(0,0,W2,H2).data;for(let i=0;i<Z.length;i++)Z[i]=d[i*4]});
+  const o=occlude(Z,W2,H2,R/2,22,70);
+  return make(W2,H2,g=>{const m=g.createImageData(W2,H2);for(let i=0;i<o.length;i++){m.data[i*4]=4;m.data[i*4+1]=16;m.data[i*4+2]=24;m.data[i*4+3]=Math.min(.82,o[i]*AO*1.5)*255}g.putImageData(m,0,0)});
+}
+const grey=v=>`rgb(${v},${v},${v})`, dim=(g,ao,w,h)=>{if(!ao)return;g.save();g.globalCompositeOperation='source-atop';g.drawImage(ao,0,0,w,h);g.restore()};
+const DEPTH={
+  villa:g=>{box(g,grey(150),290,150,130,172);box(g,grey(200),20,110,270,212);
+    poly(g,grey(180),284,152,302,112,410,112,436,152);poly(g,grey(235),4,112,60,58,262,58,308,112);
+    for(const[x,y,z]of[[50,140,200],[130,140,200],[210,140,200],[50,232,200],[210,232,200],[340,190,150]]){box(g,grey(z+14),x-12,y,x>300?54:64,56);box(g,grey(z-42),x+(x>300?0:4),y,30,56)}
+    box(g,grey(140),128,226,46,96,22);[30,60,88,262,286].forEach(x=>oval(g,grey(238),x,312,18,12))},
+  pine:g=>{poly(g,grey(110),140,275,146,120,100,90,108,84,152,108,190,78,198,86,162,122,166,275);oval(g,grey(140),150,82,138,46);oval(g,grey(180),140,70,132,42);oval(g,grey(205),110,50,70,34);oval(g,grey(225),96,48,62,22)},
+  palm:g=>{g.strokeStyle=grey(110);g.lineWidth=17;g.beginPath();g.moveTo(150,354);g.quadraticCurveTo(168,220,146,98);g.stroke();oval(g,grey(190),146,96,30,16);oval(g,grey(215),138,108,9,10);oval(g,grey(215),156,110,9,10)},
+  arrowR:g=>{box(g,grey(110),30,90,12,80);box(g,grey(110),158,90,12,80);box(g,grey(190),0,10,200,90,8)},
+  can:g=>{box(g,grey(130),36,10,28,20);box(g,grey(190),18,28,64,92,16)}
+};DEPTH.arrowL=DEPTH.arrowR;
+const PROPAO=Object.fromEntries(Object.entries(DEPTH).map(([k,p])=>[k,aoArt(art[k].width,art[k].height,p,k==='villa'?26:20)]));
+function carDepth(g,turn){ // same outline as car(): tyres sit back in their arches, the wing stands off the deck
+  const t=turn*16;
+  box(g,grey(118),18,140,62,78,14);box(g,grey(118),280,140,62,78,14);
+  poly(g,grey(92),76+t,104,112+t*1.7,34,248+t*1.7,34,284+t,104);poly(g,grey(80),92+t,102,120+t*1.6,44,240+t*1.6,44,268+t,102);
+  const d=g.createLinearGradient(0,98,0,124);d.addColorStop(0,grey(120));d.addColorStop(1,grey(200));
+  g.fillStyle=d;g.beginPath();g.moveTo(30,196);g.lineTo(22,140);g.quadraticCurveTo(26,104,70+t*.6,98);g.lineTo(290+t*.6,98);g.quadraticCurveTo(334,104,338,140);g.lineTo(330,196);g.fill();
+  box(g,grey(168),40,132,280,34,8);for(const x of[50,242])box(g,grey(186),x,138,68,20,6);box(g,grey(192),146,138,68,22,3);
+  poly(g,grey(150),44,178,316,178,302,208,58,208);for(const x of[84,248]){oval(g,grey(185),x+14,196,14,9);oval(g,grey(70),x+14,196,9,5)}
+  box(g,grey(205),70+t*.8,66,12,36);box(g,grey(205),278+t*.8,66,12,36);box(g,grey(238),34+t,56,292,17,6);
+}
+const CARAO=Array.from({length:9},(_,i)=>aoArt(360,230,g=>carDepth(g,i/4-1),30));
+// Open sky blocked from the ground: deepest under the sill, black where the tyres touch
+const ground=tyres=>make(256,48,g=>{const m=g.createImageData(256,48);
+  for(let y=0,i=3;y<48;y++)for(let x=0;x<256;x++,i+=4){const u=Math.abs(x-127.5)/128,v=Math.abs(y-24)/24;
+    let k=(1-smooth(.5,1,u))*(1-smooth(.1,1,v))*.72;
+    if(tyres)k=Math.max(k,.95*(1-smooth(.1,.24,Math.hypot((u-.565)*1.1,v*.24))));
+    m.data[i]=k*(1-smooth(.85,1,v))*255}
+  g.putImageData(m,0,0)});
+const underCar=ground(true),underProp=ground(false), FOOT={villa:1.1,rock:1.15,cypress:.7,pine:.35,palm:.3};
 // Several differently weathered copies of each, so neighbours never match
-const KIND={};Object.entries(art).forEach(([k,img],i)=>KIND[k]=Array.from({length:k==='can'?1:5},(_,v)=>make(img.width,img.height,(g,w,h)=>{g.drawImage(img,0,0);age(g,w,h,i*5+v+1,.7,k==='villa'?.75:1.1)})));
+const KIND={};Object.entries(art).forEach(([k,img],i)=>KIND[k]=Array.from({length:k==='can'?1:5},(_,v)=>make(img.width,img.height,(g,w,h)=>{g.drawImage(img,0,0);age(g,w,h,i*5+v+1,.7,k==='villa'?.75:1.1);dim(g,PROPAO[k],w,h)})));
 const look=(k,i)=>KIND[k][(i*7+(i>>3))%KIND[k].length];
 const PUFF={};['#d9b98c','#eef4f2'].forEach((col,i)=>PUFF[col]=[0,1,2,3].map(v=>make(96,96,g=>{oval(g,col,48,48,46,46);age(g,96,96,60+i*4+v,.4)})));
 const sunArt=make(540,540,g=>{oval(g,'#fff3cf80',270,270,268,268);oval(g,'#fffbe9',270,270,170,170);age(g,540,540,71,1,.3)});
 const cloudArt=[0,1,2,3,4,5].map(v=>make(460,170,g=>{g.fillStyle='#ffffffd0';g.beginPath();g.ellipse(230,120,220,34,0,0,7);g.ellipse(180,96,80,42,0,0,7);g.ellipse(290,104,70,32,0,0,7);g.fill();age(g,460,170,80+v,.8,.6)}));
 /* ---------- Normal maps: a height field with cracks, turned into surface directions and lit per pixel ---------- */
-const smooth=(a,b,v)=>{v=clamp((v-a)/(b-a),0,1);return v*v*(3-2*v)};
 function cells(n){ // distance to the nearest border between random cells; borders are the cracks. Wraps.
   const px=Float32Array.from({length:n*n},rnd),py=Float32Array.from({length:n*n},rnd);
   return(u,v)=>{const x=u*n,y=v*n,i=Math.floor(x),j=Math.floor(y);let a=9,b=9;
@@ -259,6 +309,7 @@ function boulder(v){
     const c1=1-smooth(0,.09,big(u,z)),c2=(1-smooth(0,.1,small(u+.3,z)))*smooth(-.1,.5,wob(z,u));
     D[i]=Math.max(c1,c2*.6);H[i]=t<=0?-1:t*w/2-D[i]*7+pit(x/w,y/w)*1.3;
   }
+  const occ=occlude(H.map(v=>Math.max(0,v)),w,h,15,5,28);
   const L=norm([-.74,.56,.36]);
   return Array.from({length:VIEWS},(_,a)=>{
     const V=norm([lerp(1.5,-.3,a/(VIEWS-1)),.25,1]),hv=norm(L.map((l,i)=>l+V[i]));
@@ -267,7 +318,7 @@ function boulder(v){
         const at=k=>H[k]<0?H[i]:H[k];
         let nx=(at(i-1)-at(i+1))/2,ny=(at(i+w)-at(i-w))/2;const l=1/Math.hypot(nx,ny,1);nx*=l;ny*=l;
         const dif=Math.max(0,nx*L[0]+ny*L[1]+l*L[2]),spec=Math.max(0,nx*hv[0]+ny*hv[1]+l*hv[2])**22;
-        const k=(.36+dif*.92)*(1-D[i]*.5),cool=.12*(1-dif),o=i*4;
+        const k=(.36+dif*.92)*(1-D[i]*.5)*(1-Math.min(.55,occ[i]*.6)),cool=.12*(1-dif),o=i*4;
         d[o]=218*k+spec*95;d[o+1]=178*k+spec*82+cool*60;d[o+2]=134*k+spec*56+cool*150;d[o+3]=255*Math.min(1,H[i]/2)}
       g.putImageData(m,0,0);age(g,w,h,90+v,.7,.55);
       g.globalCompositeOperation='destination-over';oval(g,'#07343f50',w/2,h-10,w*.49,9)})});
@@ -358,8 +409,8 @@ function shade(hex,k){const n=parseInt(hex.slice(1),16);return'rgb('+[n>>16,n>>8
 function car(g,col,turn,brake){
   const t=turn*16,dk=shade(col,-.32),dd=shade(col,-.55),lt=shade(col,.38);
   oval(g,'#04222b90',180,214,172,14);
-  box(g,'#12191d',18,140,62,78,14);box(g,'#12191d',280,140,62,78,14);
-  if(turn)box(g,'#262f34',turn>0?14:290,150,56,60,12);
+  for(const x of[18,280]){box(g,'#39444a',x,140,62,78,14);for(let i=0;i<4;i++)box(g,'#20292e',x+9+i*13,146,4,68,2)}
+  if(turn)box(g,'#465259',turn>0?14:290,150,56,60,12);
   poly(g,dk,76+t,104,112+t*1.7,34,248+t*1.7,34,284+t,104);
   poly(g,'#0d3a47',92+t,102,120+t*1.6,44,240+t*1.6,44,268+t,102);
   poly(g,'#5fb9c4',104+t,96,126+t*1.6,50,170+t*1.6,50,140+t,96);
@@ -377,7 +428,7 @@ function car(g,col,turn,brake){
 }
 const COL=['#e63422','#f5b82e','#1c6fd0','#fdfdfd','#16a085','#f27c93','#2d3e50','#ff8a1f','#8ed0e8','#7a9a3a','#8c2f39','#c9ccd1'];
 const NAMES=['You','Marchetti','Okafor','Lindqvist','Duval','Tanaka','Reyes','Novak','Adeyemi','Costa','Fischer','Moreau'];
-const carArt=COL.map((col,i)=>[-1,0,1].map(t=>make(360,230,g=>{car(g,col,t,0);age(g,360,230,30+i)})));
+const carArt=COL.map((col,i)=>[-1,0,1].map(t=>make(360,230,g=>{car(g,col,t,0);age(g,360,230,30+i);dim(g,CARAO[t*4+4],360,230)})));
 const heroC=make(720,600,()=>{}),hg=heroC.getContext('2d');
 
 /* ---------- Race state: plain JSON, so it can survive a page update ---------- */
@@ -560,6 +611,8 @@ function draw(dt){
     }
     quad(odd?'#e63422':'#fff7e8',a.x,Y1,a.w*1.1,e.x,Y2,e.w*1.1);
     quad(odd?'#5b6a70':'#617177',a.x,Y1,a.w,e.x,Y2,e.w);
+    for(const[o,k]of[[.9,.12],[.95,.16],[.98,.2]])for(const d of[-1,1])strip(`rgba(4,16,24,${k})`,a.x+d*a.w*o,a.x+d*a.w,Y1,e.x+d*e.w*o,e.x+d*e.w,Y2); // where the road meets the raised kerb
+    if(s.zone==='s')strip('rgba(4,16,24,.22)',a.x+a.w*1.26,a.x+a.w*1.32,Y1,e.x+e.w*1.26,e.x+e.w*1.32,Y2);
     if(s.i<3)for(let k=0;k<12;k++){const f=q=>-1+(k+q)/6;strip((k+s.i)%2?'#10242b':'#fff',a.x+a.w*f(0),a.x+a.w*f(1),Y1,e.x+e.w*f(0),e.x+e.w*f(1),Y2)}
     else{
       quad('#f3ead6',a.x-a.w*.93,Y1,a.w*.012,e.x-e.w*.93,Y2,e.w*.012);quad('#f3ead6',a.x+a.w*.93,Y1,a.w*.012,e.x+e.w*.93,Y2,e.w*.012);
@@ -580,6 +633,7 @@ function draw(dt){
     if(!drawn&&(view[i].n-frac)*SEG<=PZ-SEG){hero(dt);drawn=true}
     const near=(view[i].n-frac)*SEG<PZ*.55; // too close: would fill the lens
     if(!near){
+      for(const o of s.items){const w=o.w*a.s*U*(FOOT[o.k]||0);if(w>14)sprite(underProp,a.x+a.w*o.x,a.y+w*.07,w,cl)}
       for(const o of s.items)if(o.k==='rock'&&rocks){
         const X=a.x+a.w*o.x,set=rocks[(s.i*7+(s.i>>3))%ROCKS],v=clamp(((W/2-X)/(U*CAMD)+.3)/1.8,0,1)*(VIEWS-1),i=Math.min(VIEWS-2,v|0);
         const q=c.globalAlpha;sprite(set[VIEWS-1-i],X,a.y,o.w*a.s*U,cl);c.globalAlpha=q*(v-i);sprite(set[VIEWS-2-i],X,a.y,o.w*a.s*U,cl);c.globalAlpha=q;
@@ -589,6 +643,7 @@ function draw(dt){
     }
     const rs=bySeg.get(s.i);
     if(rs){rs.sort((m,n)=>n.d-m.d);for(const r of rs){const f=mod(r.d,SEG)/SEG,sc=lerp(a.s,e.s,f);
+      const cw=CARW*sc*U;if(!near)sprite(underCar,lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U+cw*.02,cw*1.28,cl+cw*.05);
       if(!near)sprite(carArt[r.id][r.turn+1],lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,CARW*sc*U,cl)}}
   }
   if(!drawn)hero(dt);
@@ -615,7 +670,8 @@ function hero(dt){
   c.save();c.translate(W/2,y+bob);c.rotate(p.turn*pct*.025);c.scale(k,k);c.translate(-180,-222);
   hg.setTransform(2,0,0,2,0,0);hg.clearRect(0,0,360,300);
   if(p.boost)for(const x of[98,262]){const l=30+Math.random()*34;oval(hg,'#2fd0ff90',x,200+l*.3,20,l*.8);oval(hg,'#fff',x,200,9,l*.4)}
-  car(hg,COL[0],p.turn*pct,p.brake);age(hg,360,300,30);c.drawImage(heroC,0,0,360,300);c.restore();
+  car(hg,COL[0],p.turn*pct,p.brake);age(hg,360,300,30);dim(hg,CARAO[Math.round(clamp(p.turn*pct,-1,1)*4)+4],360,230);
+  c.drawImage(underCar,-50,185,460,48);c.drawImage(heroC,0,0,360,300);c.restore();
   for(let i=dust.length;i--;){const d=dust[i];d.x+=d.vx*dt;d.y+=d.vy*dt;d.r+=w*.22*dt;d.a-=dt*1.3;if(d.a<=0){dust.splice(i,1);continue}c.globalAlpha=d.a*.6;c.drawImage(PUFF[d.c][d.n],d.x-d.r,d.y-d.r,d.r*2,d.r*2);c.globalAlpha=1}
 }
 
