@@ -284,7 +284,7 @@ const underCar=ground(true),underProp=ground(false), FOOT={villa:1.1,rock:1.15,c
 const KIND={};Object.entries(art).forEach(([k,img],i)=>KIND[k]=Array.from({length:k==='can'?1:5},(_,v)=>make(img.width,img.height,(g,w,h)=>{g.drawImage(img,0,0);age(g,w,h,i*5+v+1,.7,k==='villa'?.75:1.1);dim(g,PROPAO[k],w,h)})));
 const look=(k,i)=>KIND[k][(i*7+(i>>3))%KIND[k].length];
 const PUFF={};['#d9b98c','#eef4f2'].forEach((col,i)=>PUFF[col]=[0,1,2,3].map(v=>make(96,96,g=>{oval(g,col,48,48,46,46);age(g,96,96,60+i*4+v,.4)})));
-const sunArt=make(540,540,g=>{oval(g,'#fff3cf80',270,270,268,268);oval(g,'#fffbe9',270,270,170,170);age(g,540,540,71,1,.3)});
+const sunArt=make(540,540,g=>{oval(g,'#ffdf9a70',270,270,268,268);oval(g,'#fff6d2',270,270,170,170);age(g,540,540,71,1,.1)});
 const cloudArt=[0,1,2,3,4,5].map(v=>make(460,170,g=>{g.fillStyle='#ffffffd0';g.beginPath();g.ellipse(230,120,220,34,0,0,7);g.ellipse(180,96,80,42,0,0,7);g.ellipse(290,104,70,32,0,0,7);g.fill();age(g,460,170,80+v,.8,.6)}));
 /* ---------- Normal maps: a height field with cracks, turned into surface directions and lit per pixel ---------- */
 function cells(n){ // distance to the nearest border between random cells; borders are the cracks. Wraps.
@@ -310,7 +310,7 @@ function boulder(v){
     D[i]=Math.max(c1,c2*.6);H[i]=t<=0?-1:t*w/2-D[i]*7+pit(x/w,y/w)*1.3;
   }
   const occ=occlude(H.map(v=>Math.max(0,v)),w,h,15,5,28);
-  const L=norm([-.74,.56,.36]);
+  const L=norm([-.86,.27,.44]);
   return Array.from({length:VIEWS},(_,a)=>{
     const V=norm([lerp(1.5,-.3,a/(VIEWS-1)),.25,1]),hv=norm(L.map((l,i)=>l+V[i]));
     return make(w,h,g=>{const m=g.createImageData(w,h),d=m.data;
@@ -319,7 +319,7 @@ function boulder(v){
         let nx=(at(i-1)-at(i+1))/2,ny=(at(i+w)-at(i-w))/2;const l=1/Math.hypot(nx,ny,1);nx*=l;ny*=l;
         const dif=Math.max(0,nx*L[0]+ny*L[1]+l*L[2]),spec=Math.max(0,nx*hv[0]+ny*hv[1]+l*hv[2])**22;
         const k=(.36+dif*.92)*(1-D[i]*.5)*(1-Math.min(.55,occ[i]*.6)),cool=.12*(1-dif),o=i*4;
-        d[o]=218*k+spec*95;d[o+1]=178*k+spec*82+cool*60;d[o+2]=134*k+spec*56+cool*150;d[o+3]=255*Math.min(1,H[i]/2)}
+        d[o]=226*k+spec*105;d[o+1]=174*k+spec*80+cool*60;d[o+2]=122*k+spec*44+cool*165;d[o+3]=255*Math.min(1,H[i]/2)}
       g.putImageData(m,0,0);age(g,w,h,90+v,.7,.55);
       g.globalCompositeOperation='destination-over';oval(g,'#07343f50',w/2,h-10,w*.49,9)})});
 }
@@ -350,10 +350,10 @@ float ggx(float c,float a){float q=c*c*(a*a-1.)+1.;return a*a/(3.14159*q*q);}
 // The sky as painted above the horizon, sun included, blurred by roughness
 vec3 sky(vec3 R,float rough){
   vec2 q=R.xy/max(R.z,.05);float t=1.-clamp(q.y/top,0.,1.);
-  vec3 k=t<.6?mix(vec3(.12,.62,.74),vec3(.56,.84,.83),t/.6):mix(vec3(.56,.84,.83),vec3(1.,.9,.72),(t-.6)/.4);
+  vec3 k=t<.55?mix(vec3(.23,.56,.68),vec3(.73,.8,.71),t/.55):mix(vec3(.73,.8,.71),vec3(1.,.7,.4),(t-.55)/.45);
   float d=distance(q,L.xy/L.z),b=.012+rough*.5;
-  k=mix(k,vec3(1.,.95,.81),.5*(1.-smoothstep(.32-b,.32+b,d)));
-  return mix(k,vec3(1.,.99,.92),1.-smoothstep(.2-b,.2+b,d));
+  k=mix(k,vec3(1.,.87,.58),.6*(1.-smoothstep(.1,.7,d)));
+  return mix(k,vec3(1.,.96,.78),1.-smoothstep(.15-b,.15+b,d));
 }
 void main(){
   // Two copies, each shifted at random every tile and faded out where it shifts, so no crack pattern comes round again
@@ -366,7 +366,7 @@ void main(){
   float rough=mix(${fl(DRY)},${fl(WET)},wet);
   vec3 b=t.xyz*2.-1.;b.xy*=mix(1.,.035,wet); // standing water levels the surface
   vec3 N=normalize(vec3(b.x,b.z,b.y)),V=normalize(vec3(-e.x,${CAMH}.,-e.y)),h=normalize(L+V);
-  float d=(dot(N,L)/L.y-1.)*far*(1.-wet);
+  float d=(dot(N,L)-L.y)*2.6*far*(1.-wet); // a low sun rakes across the surface
   // Direct sun: a broad dull lobe when dry, a tight one when wet. The sun is a disc, so the lobe never gets narrower than it.
   float al=rough*rough,wide=min(1.,al+.1),F=.04+.96*pow(1.-max(dot(V,h),0.),5.);
   float spec=ggx(max(dot(N,h),0.),wide)*F*(al/wide)*(al/wide);
@@ -374,7 +374,7 @@ void main(){
   float dark=min(.7,max(-d,0.)*.32+t.a*.42*far*(1.-wet*.6)+damp*.3);
   // Mirror image of the sky, stronger at a glancing angle
   float gloss=(1.-rough)*(1.-rough),mir=min(.92,gloss*(.42+.75*pow(1.-max(dot(N,V),0.),1.5)));
-  vec3 c=vec3(1.,.93,.76)*lit;
+  vec3 c=vec3(1.,.86,.6)*lit;
   gl_FragColor=vec4(sky(reflect(-V,N),rough)*mir+c*(1.-mir),1.-(1.-dark)*(1.-mir)*(1.-lit));
 }`]]){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(P,o)}
   gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS))return null;gl.useProgram(P);
@@ -398,7 +398,7 @@ void main(){
       pt(x1-w1,y1,z1,-ROAD,g1);pt(x1+w1,y1,z1,ROAD,g1);pt(x2-w2,y2,z2,-ROAD,g2);
       pt(x2-w2,y2,z2,-ROAD,g2);pt(x1+w1,y1,z1,ROAD,g1);pt(x2+w2,y2,z2,ROAD,g2)}
     gl.bufferSubData(gl.ARRAY_BUFFER,0,buf.subarray(0,n));
-    gl.uniform3fv(uL,norm([-.26*W/f,hor*.55/f,1])); // towards the sun where it is drawn
+    const q=sunAt();gl.uniform3fv(uL,norm([q.x/f,q.y/f,1])); // towards the sun where it is drawn
     gl.uniform1f(uT,hor/f);
     gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,n/6);
     const y=clamp(Math.floor(top*px),0,h-1);c.drawImage(cv,0,y,w,h-y,0,y/px,w/px,(h-y)/px);
@@ -429,7 +429,8 @@ function car(g,col,turn,brake){
 const COL=['#e63422','#f5b82e','#1c6fd0','#fdfdfd','#16a085','#f27c93','#2d3e50','#ff8a1f','#8ed0e8','#7a9a3a','#8c2f39','#c9ccd1'];
 const NAMES=['You','Marchetti','Okafor','Lindqvist','Duval','Tanaka','Reyes','Novak','Adeyemi','Costa','Fischer','Moreau'];
 const carArt=COL.map((col,i)=>[-1,0,1].map(t=>make(360,230,g=>{car(g,col,t,0);age(g,360,230,30+i);dim(g,CARAO[t*4+4],360,230)})));
-const heroC=make(720,600,()=>{}),hg=heroC.getContext('2d');
+const heroC=make(720,600,()=>{}),hg=heroC.getContext('2d'),COOL='#1b214580';
+const carShade=[-1,0,1].map((t,i)=>make(360,230,g=>{g.drawImage(carArt[0][i],0,0);g.globalCompositeOperation='source-in';g.fillStyle=COOL;g.fillRect(0,0,360,230)}));
 
 /* ---------- Race state: plain JSON, so it can survive a page update ---------- */
 let S=null, best={};
@@ -545,23 +546,27 @@ function size(){
 addEventListener('resize',()=>{size();if(S)draw(0)});
 const quad=(col,x1,y1,w1,x2,y2,w2)=>{c.fillStyle=col;c.beginPath();c.moveTo(x1-w1,y1);c.lineTo(x2-w2,y2);c.lineTo(x2+w2,y2);c.lineTo(x1+w1,y1);c.fill()};
 const strip=(col,a1,b1,y1,a2,b2,y2)=>{c.fillStyle=col;c.beginPath();c.moveTo(a1,y1);c.lineTo(a2,y2);c.lineTo(b2,y2);c.lineTo(b1,y1);c.fill()};
-const GROUND={s:['#ecd09a','#e4c58b'],h:['#8fae55','#85a34d'],t:['#e3c79c','#dabc8f']};
+const GROUND={s:['#fbd694','#f3c984'],h:['#a9b852','#9dad49'],t:['#f7d096','#edc286']};
+/* One sun, ahead and to the left. Everything lit or shaded takes its direction from here. */
+const SUN_UP=9*Math.PI/180;
+const sunAt=()=>{const f=U*CAMD,x=-.26*W;return{x,y:Math.tan(SUN_UP)*Math.hypot(x,f),f}}; // on screen, from the middle of the horizon
 let sky,skyH=0;
 function bakeSky(){ // the sky never moves, so its noise is painted once per window size
   const h=skyH=Math.ceil(hor+32);
   sky=make(cv.width,Math.ceil(h*px),c=>{c.scale(px,px);
-  const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#1f9dbd');g.addColorStop(.6,'#8fd6d3');g.addColorStop(1,'#ffe6b8');
-  c.fillStyle=g;c.fillRect(0,0,W,h+1);noise(c,()=>c.fillRect(0,0,W,h+1),0,0,2.3,.55,1/px)});
+  const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#3a8fae');g.addColorStop(.55,'#b9cdb4');g.addColorStop(.82,'#ffd08a');g.addColorStop(1,'#ffa95e');
+  c.fillStyle=g;c.fillRect(0,0,W,h+1);noise(c,()=>c.fillRect(0,0,W,h+1),0,0,2.3,.55,1/px);
+  const q=sunAt(),X=W/2+q.x,Y=hor-q.y,glow=c.createRadialGradient(X,Y,0,X,Y,U*1.5);glow.addColorStop(0,'#ffe2a0d0');glow.addColorStop(.35,'#ffc06a60');glow.addColorStop(1,'#ffc06a00');c.fillStyle=glow;c.fillRect(0,0,W,h+1)});
 }
 function backdrop(h,land){ // land: where the ground begins; nothing below it shows
   c.drawImage(sky,0,h-skyH,W,skyH);
   const R=Math.max(W,900),o=S.bg*R*2;
-  c.drawImage(sunArt,W*.24-U*.27,h*.45-U*.27,U*.54,U*.54);
+  const sun=sunAt();c.drawImage(sunArt,W/2+sun.x-U*.2,h-sun.y-U*.2,U*.4,U*.4);
   for(let i=0;i<6;i++){const x=mod(i*R*.37-o*.35,R*2.2)-R*.3,y=h*(.18+(i*37%50)/100),q=U*(.1+i%3*.04);
     c.drawImage(cloudArt[i],x-q*2.3,y-q*1.2,q*4.6,q*1.7)}
   // Sea with headlands behind and in front
-  const g=c.createLinearGradient(0,h,0,H);g.addColorStop(0,'#5cc3c4');g.addColorStop(.35,'#0f8f9c');c.fillStyle=g;const deep=Math.max(4,land-h+2);c.fillRect(0,h,W,deep);noise(c,()=>c.fillRect(0,h,W,deep),-o*.9,h,1.7,1,1/px);
-  [['#9cc9c9',.34,.5,1.1],['#6fae9f',.2,.8,2.3]].forEach(([col,amp,f,ph])=>{
+  const g=c.createLinearGradient(0,h,0,H);g.addColorStop(0,'#e8bf8a');g.addColorStop(.12,'#6fb3ab');g.addColorStop(.4,'#0f8390');c.fillStyle=g;const deep=Math.max(4,land-h+2);c.fillRect(0,h,W,deep);noise(c,()=>c.fillRect(0,h,W,deep),-o*.9,h,1.7,1,1/px);
+  [['#c9b79c',.17,.5,1.1],['#8f9f80',.1,.8,2.3]].forEach(([col,amp,f,ph])=>{
     c.fillStyle=col;c.beginPath();c.moveTo(0,h+2);
     for(let x=0;x<=W+12;x+=12){const a=(x+o*f)/R*Math.PI*2; // whole cycles over 2R, so the wrap has no seam
       const y=Math.sin(a+ph)*.5+Math.sin(a*2+ph*2)*.3+Math.sin(a*5+ph)*.1;c.lineTo(x,h+2-Math.max(0,y+.12)*U*amp)}
@@ -618,10 +623,11 @@ function draw(dt){
       quad('#f3ead6',a.x-a.w*.93,Y1,a.w*.012,e.x-e.w*.93,Y2,e.w*.012);quad('#f3ead6',a.x+a.w*.93,Y1,a.w*.012,e.x+e.w*.93,Y2,e.w*.012);
       if(odd)for(const l of[-.32,.32])quad('#f3ead6',a.x+a.w*l,Y1,a.w*.014,e.x+e.w*l,Y2,e.w*.014);
     }
-    const fog=(n/DRAW)**3*.75;if(fog>.02){c.globalAlpha=fog;c.fillStyle='#cfe6d2';c.fillRect(-20,Y2,W+40,Y1-Y2);c.globalAlpha=1}
+    const fog=(n/DRAW)**3*.75;if(fog>.02){c.globalAlpha=fog;c.fillStyle='#f2cf9c';c.fillRect(-20,Y2,W+40,Y1-Y2);c.globalAlpha=1}
   }
   for(const v of view)if(v.vis)rough(v.a,v.e,v.z1,v.z2,v.low,v.e.y,cam); // after every flat fill, so no strip edge is left bare
   if(road)road(view,clip);
+  gather(view,frac);shadows(view,frac,clip);
   // Far to near: scenery, rivals, then the player at their own depth
   const bySeg=new Map();
   for(const r of S.cars){const i=Math.floor(mod(r.d,LEN)/SEG)%N;(bySeg.get(i)||bySeg.set(i,[]).get(i)).push(r)}
@@ -644,9 +650,11 @@ function draw(dt){
     const rs=bySeg.get(s.i);
     if(rs){rs.sort((m,n)=>n.d-m.d);for(const r of rs){const f=mod(r.d,SEG)/SEG,sc=lerp(a.s,e.s,f);
       const cw=CARW*sc*U;if(!near)sprite(underCar,lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U+cw*.02,cw*1.28,cl+cw*.05);
-      if(!near)sprite(carArt[r.id][r.turn+1],lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,CARW*sc*U,cl)}}
+      if(!near)sprite(carArt[r.id][r.turn+1],lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,CARW*sc*U,cl);
+      if(!near){const z=mod(r.d-cam,LEN);c.globalAlpha=easeShade(r,z,dt);sprite(carShade[r.turn+1],lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,cw,cl);c.globalAlpha=1}}}
   }
   if(!drawn)hero(dt);
+  c.fillStyle='rgba(255,140,50,.1)';c.fillRect(-20,-20,W+40,H+40); // everything takes a little of the sun's colour
   c.restore();
   if(p.boost&&!calm){c.strokeStyle='#ffffff90';c.lineWidth=2;c.beginPath();
     for(let i=0;i<26;i++){const a=Math.random()*6.3,r=Math.max(W,H)*(.36+Math.random()*.2);c.moveTo(W/2+Math.cos(a)*r,hor+Math.sin(a)*r);c.lineTo(W/2+Math.cos(a)*r*1.25,hor+Math.sin(a)*r*1.25)}c.stroke()}
@@ -671,9 +679,74 @@ function hero(dt){
   hg.setTransform(2,0,0,2,0,0);hg.clearRect(0,0,360,300);
   if(p.boost)for(const x of[98,262]){const l=30+Math.random()*34;oval(hg,'#2fd0ff90',x,200+l*.3,20,l*.8);oval(hg,'#fff',x,200,9,l*.4)}
   car(hg,COL[0],p.turn*pct,p.brake);age(hg,360,300,30);dim(hg,CARAO[Math.round(clamp(p.turn*pct,-1,1)*4)+4],360,230);
+  const sh=easeShade(p,PZ,dt);hg.globalCompositeOperation='source-atop';hg.globalAlpha=sh;hg.fillStyle=COOL;hg.fillRect(0,0,360,300);hg.globalAlpha=1;hg.globalCompositeOperation='source-over';
   c.drawImage(underCar,-50,185,460,48);c.drawImage(heroC,0,0,360,300);c.restore();
   for(let i=dust.length;i--;){const d=dust[i];d.x+=d.vx*dt;d.y+=d.vy*dt;d.r+=w*.22*dt;d.a-=dt*1.3;if(d.a<=0){dust.splice(i,1);continue}c.globalAlpha=d.a*.6;c.drawImage(PUFF[d.c][d.n],d.x-d.r,d.y-d.r,d.r*2,d.r*2);c.globalAlpha=1}
 }
+
+/* ---------- Shadows ----------
+   Each thing's outline is laid along the ground, away from the sun, following bends and hills. It is done once for each
+   of several points across the sun and averaged: edges are crisp at the foot and soften with distance.
+   Within one pass shadows merge, so overlapping ones never get darker than a single sun allows. */
+const ROWS=12, outline=img=>{ // solid width and centre of a picture at a dozen heights, as fractions of its width
+  const w=60,h=60,d=make(w,h,g=>g.drawImage(img,0,0,w,h)).getContext('2d').getImageData(0,0,w,h).data;
+  return Array.from({length:ROWS+1},(_,k)=>{const y=Math.round((1-k/ROWS)*(h*.93-1));let n=0,m=0;
+    for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>140){n++;m+=x+.5}
+    return n?[(m/n)/w-.5,n/w/2]:[0,0]})};
+const CAST=Object.fromEntries(Object.entries(art).map(([k,i])=>[k,{o:outline(i),r:i.height/i.width}])),CARCAST={o:outline(carArt[0][1]),r:230/360};
+const flat=Array(ROWS+1).fill([0,.5]);
+const RAYS=[[-.052,.003],[-.039,-.009],[-.026,.011],[-.013,-.004],[0,.008],[.013,-.011],[.026,.005],[.039,-.007],[.052,.01]]; // sun samples: across, up
+const maskC=document.createElement('canvas'),mg=maskC.getContext('2d'),sumC=document.createElement('canvas'),sg=sumC.getContext('2d');
+let casters=[];
+function gather(view,frac){
+  casters=[];
+  for(const v of view){const z=(v.n-frac)*SEG;
+    for(const o of v.s.items){const k=CAST[o.k];if(o.x<3.2)casters.push({x:o.x*ROAD,z,w:o.w,h:o.w*k.r,b:0,o:k.o})}
+    if(v.s.i===2){for(const q of[-1,1])casters.push({x:q*ROAD*1.18,z,w:140,h:ROAD*.95,b:0,o:flat});casters.push({x:0,z,w:ROAD*2.43,h:ROAD*.24,b:ROAD*.95,o:flat})}}
+  const cam=S.p.d-PZ;
+  for(const r of[S.p,...S.cars]){const z=r===S.p?PZ:mod(r.d-cam,LEN);if(z<DRAW*SEG)casters.push({x:r.x*ROAD,z,w:CARW*.95,h:CARW*.6,b:0,o:CARCAST.o,car:1})}
+}
+let rays=9; // fewer on slow devices
+const slope=(da,du)=>{const q=sunAt(),a=Math.atan2(-q.x,q.f)+da,k=1/Math.tan(SUN_UP+du);return[Math.sin(a)*k,-Math.cos(a)*k]}; // ground covered per unit of height
+function shadows(view,frac,top){
+  const k=.36,w=Math.ceil(W*k),h=Math.ceil((H-top)*k);if(h<2)return;
+  for(const v of[maskC,sumC])if(v.width!==w||v.height<h){v.width=w;v.height=Math.ceil(H*k)}
+  const by=[];for(const v of view)by[v.n]=v;
+  sg.setTransform(1,0,0,1,0,0);sg.clearRect(0,0,w,h);sg.globalCompositeOperation='lighter';sg.globalAlpha=1/rays;
+  const near=130,X=new Float32Array(ROWS*2+2),Y=new Float32Array(ROWS*2+2),[cx,cz]=slope(0,0);
+  // Lay one shadow down as a single outline: up the left side, back down the right. False if it is off screen.
+  const lay1=(p,o,sx,sz,step)=>{
+    let n=0,lo=1e9,hi=-1e9;
+    for(let i=0;i<=ROWS;i+=step){
+      let v=o.b+o.h*i/ROWS,z=o.z+v*sz;const end=z<near;if(end){v=(near-o.z)/sz;z=near;if(v<0)break}
+      const m=o.o[i],x=o.x+m[0]*o.w+v*sx,q=m[1]*o.w,f=z/SEG+frac,k=Math.floor(f),g=by[k];
+      if(g){const t=f-k,q1=1/g.z1,u=(q1-1/lerp(g.z1,g.z2,t))/(q1-1/g.z2),mx=lerp(g.a.x,g.e.x,u),mw=lerp(g.a.w,g.e.w,u)/ROAD;
+        const y=Math.min(lerp(g.a.y,g.e.y,u),g.vis?g.low:g.clip),l=mx+(x-q)*mw,r=mx+(x+q)*mw;
+        X[n]=l;X[ROWS+1+n]=r;Y[n]=y;n++;if(l<lo)lo=l;if(r>hi)hi=r}
+      if(end)break}
+    if(n<2||lo>W+40||hi<-40)return false;
+    if(p){p.moveTo(X[0],Y[0]);for(let i=1;i<n;i++)p.lineTo(X[i],Y[i]);for(let i=n;i--;)p.lineTo(X[ROWS+1+i],Y[i]);p.closePath()}
+    return true};
+  // Far shadows are a few pixels tall, so one shared outline does for every ray
+  const far=new Path2D(),close=[];
+  for(const o of casters){if(o.z>15000){if(o.z<30000)lay1(far,o,cx,cz,4)}else if(lay1(null,o,cx,cz,4))close.push(o)}
+  for(let j=0;j<rays;j++){
+    const[da,du]=RAYS[rays===9?j:j*2],[sx,sz]=slope(da,du);
+    mg.setTransform(1,0,0,1,0,0);mg.clearRect(0,0,w,h);mg.setTransform(k,0,0,k,0,-top*k);mg.fillStyle='#1b2145';
+    mg.fill(far);mg.beginPath();for(const o of close)lay1(mg,o,sx,sz,o.z>7000?2:1);mg.fill();
+    sg.drawImage(maskC,0,0,w,h,0,0,w,h);
+  }
+  c.globalAlpha=.56;c.drawImage(sumC,0,0,w,h,0,top,w/k,h/k);c.globalAlpha=1;
+}
+function shadeOn(x,z){ // how much of the sun is blocked where a car stands, 0..1
+  const[sx,sz]=slope(0,0);let t=0;
+  for(const o of casters){if(o.car)continue;const v=(z-o.z)/sz-o.b;if(v<=0||v>o.h)continue;
+    const[m,q]=o.o[Math.round(v/o.h*ROWS)],soft=60+v*.3,d=Math.abs(x-(o.x+m*o.w+(v+o.b)*sx))-q*o.w;
+    t=Math.max(t,1-smooth(-soft,soft,d))}
+  return t;
+}
+const inShade=new Map(); // eased, so cars dim smoothly instead of flickering between tree shadows
+const easeShade=(r,z,dt)=>{const now=inShade.get(r.id||0)||0,v=now+(shadeOn(r.x*ROAD,z)-now)*Math.min(1,dt*5);inShade.set(r.id||0,v);return v};
 
 /* ---------- Sound ---------- */
 let ac,eng,engG,lp,windG,hiss,out,muted=false;
@@ -763,8 +836,8 @@ let fN=0,fT=0,prev=0,tuned=false;
 function tune(dt){
   if(tuned||paused||dt>=.1||!dt)return;
   fT+=dt;if(++fN<75)return;const avg=fT/fN;fN=fT=0;
-  if(prev&&avg>prev*.93){qual=Math.min(1,qual/.8);tuned=true;size();return}
-  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;size()}else{if(avg>1/45)road=null;tuned=qual<1}
+  if(prev&&avg>prev*.93){qual=Math.min(1,qual/.8);if(qual===1&&avg<1/27)rays=9;tuned=true;size();return}
+  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else{if(avg>1/45)road=null;tuned=qual<1}
 }
 const DT=1/60;let last=0,acc=0;
 function frame(t){
