@@ -777,7 +777,7 @@ let qual=1,px=1,W=0,H=0,U=0,base=0,hor=0; const dust=[];
 function size(){
   const d=Math.min(devicePixelRatio||1,1.6)*qual;
   W=Math.max(1,innerWidth);H=Math.max(1,innerHeight);px=d;cv.width=W*d;cv.height=H*d;c.setTransform(d,0,0,d,0,0);
-  const tall=H>W;U=Math.min(H*.5,W*.62);base=H*(tall?.72:.93);hor=base-U;bakeSky();
+  const tall=H>W;U=Math.min(H*.5,W*.62);base=H*(tall?.72:.93);hor=base-U;bakeSky();bakeMist();
 }
 addEventListener('resize',()=>{size();if(S)draw(0)});
 const quad=(col,x1,y1,w1,x2,y2,w2)=>{c.fillStyle=col;c.beginPath();c.moveTo(x1-w1,y1);c.lineTo(x2-w2,y2);c.lineTo(x2+w2,y2);c.lineTo(x1+w1,y1);c.fill()};
@@ -824,6 +824,56 @@ function rough(a,e,z1,z2,yb,yt,cam){
   }
   c.globalAlpha=1;
 }
+/* ---------- Height fog and light rays ----------
+   Fog density falls off exponentially with height. It is laid down as slabs between the layers of scenery, far to near,
+   so each tree stands in the right amount of it. Slabs are fixed to the world: scenery never changes slab, so nothing pops. */
+const FOG=2.3e-4, FOGH=480, REACH=3.5; // density at the ground per unit of distance; height at which it has thinned to a third; heights drawn
+let slab=4, mistArt=[], floorArt, mistFor=''; // slab: thickness in road segments, doubled on slow devices
+function bakeMist(){ // colour by angle from the sun: gold towards it, dusty mauve away
+  const key=W+'x'+H;if(mistFor===key)return;mistFor=key;
+  const q=sunAt(),w=160,h=64,px4=(m,i,x,a)=>{const d=(W*x/w-W/2-q.x)/q.f,p=1/(1+d*d*3.2);m[i]=lerp(214,255,p);m[i+1]=lerp(186,208,p);m[i+2]=lerp(178,132,p);m[i+3]=255*clamp(a*(.8+.2*p),0,1)};
+  mistArt=[0,1,2,3].map(v=>make(w,h,g=>{const m=g.createImageData(w,h);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const t=(h-1-y)/(h-1)*REACH,u=x/w*Math.PI*2,
+      wisp=1+.3*t*(Math.sin(u*2+v*1.7+t)*.5+Math.sin(u*5-v*2.3-t*2)*.3+Math.sin(u*9+v*4.1+t*3)*.2); // ragged on top, even at the ground
+      px4(m.data,(y*w+x)*4,x,(Math.exp(-t*wisp)-Math.exp(-REACH*1.3))*smooth(REACH,REACH*.7,t))}
+    g.putImageData(m,0,0)}));
+  floorArt=make(w,h,g=>{const m=g.createImageData(w,h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)px4(m.data,(y*w+x)*4,x,1-y/(h-1));g.putImageData(m,0,0)});
+}
+function mist(g,near,far,flip){ // one slab, from the near edge of one road segment to the far edge of another
+  const z1=near.z1,z2=far.z2,z=(z1+z2)/2,al=1-Math.exp(-(z2-z1)*FOG*smooth(600,4500,z));if(al<.004)return;
+  const y=far.e.y,end=flip?y:Math.min(near.a.y,near.clip),tall=FOGH*CAMD/z*U*REACH,foot=Math.min(y,end),art=mistArt[Math.floor(near.s.i/slab)%4];
+  if(flip)flip(y);g.globalAlpha=al;
+  if(foot>y-tall)g.drawImage(art,0,0,160,64*(foot-y+tall)/tall,-20,y-tall,W+40,foot-y+tall);
+  if(end>y)g.drawImage(floorArt,-20,y,W+40,end-y); // the ground inside the slab: less fog the nearer it is
+  g.globalAlpha=1;
+}
+const horizonMist=(g,y)=>{const t=U*.2;g.globalAlpha=.6;g.drawImage(mistArt[0],-20,y-t,W+40,t);g.globalAlpha=1};
+/* Light rays: a small picture of the bright sky with everything solid blacked out, smeared outwards from the sun.
+   What stands in front of the sun leaves a dark lane; the gaps leave shafts. */
+const RAYPOWER=1, beam=[0,1].map(()=>{const e=document.createElement('canvas');return{e,g:e.getContext('2d')}});
+let beamAge=0,beamNow=null;
+function shafts(view,h,land){
+  const k=1/5,w=Math.ceil(W*k),hh=Math.ceil(H*k),q=sunAt(),X=W/2+q.x,Y=h-q.y;let[a,b]=beam;
+  const lay=()=>{c.globalCompositeOperation='screen';c.globalAlpha=RAYPOWER;c.drawImage(beamNow,0,0,w,hh,0,0,w/k,hh/k);c.globalCompositeOperation='source-over';c.globalAlpha=1};
+  if(slab>4&&beamNow&&beamNow.width===w&&beamNow.height===hh&&++beamAge%3)return lay(); // slow devices: a new picture every third frame
+  for(const v of beam)if(v.e.width!==w||v.e.height!==hh){v.e.width=w;v.e.height=hh}
+  let g=a.g;g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.clearRect(0,0,w,hh);g.setTransform(k,0,0,k,0,0);
+  for(const{s,a:p,n}of view){if(n*SEG<PZ*.55)continue;
+    for(const o of s.items){const img=o.k==='rock'&&rocks?rocks[(s.i*7+(s.i>>3))%ROCKS][2]:look(o.k,s.i),x=p.x+p.w*o.x,ww=o.w*p.s*U,t=ww*img.height/img.width;
+      if(ww>6&&x+ww/2>0&&x-ww/2<W)g.drawImage(img,x-ww/2,p.y-t,ww,t)}
+    if(s.i===2)gantry(p,H,g)}
+  g.globalCompositeOperation='source-in';g.fillStyle='#000';g.fillRect(0,0,W,H);
+  g.globalCompositeOperation='source-over';g.fillRect(0,land,W,H);
+  g.globalCompositeOperation='destination-over';
+  const R=U*.62,glow=g.createRadialGradient(X,Y,0,X,Y,R);glow.addColorStop(0,'#fff0d0');glow.addColorStop(.22,'#ffcf8a');glow.addColorStop(.3,'#9c6630');glow.addColorStop(.6,'#3a2410');glow.addColorStop(1,'#000');
+  // Thin cloud lets the light through unevenly: a fan of brighter and dimmer sectors, turning very slowly (first here, so on top)
+  g.fillStyle='#000000a0';const turn=calm?0:S.bg*2;for(let i=0;i<11;i++){const t=i/11*Math.PI*2+Math.sin(i*2.4)*.2+turn,v=.09+.07*Math.sin(i*1.9);g.beginPath();g.moveTo(X,Y);g.lineTo(X+Math.cos(t-v)*W*2,Y+Math.sin(t-v)*W*2);g.lineTo(X+Math.cos(t+v)*W*2,Y+Math.sin(t+v)*W*2);g.fill()}
+  g.fillStyle=glow;g.fillRect(0,0,W,H);
+  for(const m of[1.08,1.17,1.36,1.8,3]){ // each pass doubles the number of copies along the ray
+    g=b.g;g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='copy';g.globalAlpha=1;g.drawImage(a.e,0,0);
+    g.globalCompositeOperation='source-over';g.globalAlpha=.5;g.setTransform(m,0,0,m,X*k*(1-m),Y*k*(1-m));g.drawImage(a.e,0,0);[a,b]=[b,a]}
+  beamNow=a.e;lay();
+}
 function draw(dt){
   const p=S.p,cam=p.d-PZ,z0=mod(cam,LEN),b=segs[Math.floor(z0/SEG)%N],frac=(z0%SEG)/SEG;
   const ps=at(p.d),pf=mod(p.d,SEG)/SEG,camY=CAMH+lerp(ps.y1,ps.y2,pf);
@@ -859,7 +909,6 @@ function draw(dt){
       quad('#f3ead6',a.x-a.w*.93,Y1,a.w*.012,e.x-e.w*.93,Y2,e.w*.012);quad('#f3ead6',a.x+a.w*.93,Y1,a.w*.012,e.x+e.w*.93,Y2,e.w*.012);
       if(odd)for(const l of[-.32,.32])quad('#f3ead6',a.x+a.w*l,Y1,a.w*.014,e.x+e.w*l,Y2,e.w*.014);
     }
-    const fog=(n/DRAW)**3*.75;if(fog>.02){c.globalAlpha=fog;c.fillStyle='#f2cf9c';c.fillRect(-20,Y2,W+40,Y1-Y2);c.globalAlpha=1}
   }
   for(const v of view)if(v.vis)rough(v.a,v.e,v.z1,v.z2,v.low,v.e.y,cam); // after every flat fill, so no strip edge is left bare
   const bySeg=new Map();
@@ -869,10 +918,11 @@ function draw(dt){
   // Far to near: scenery, rivals, then the player at their own depth
   const sprite=(img,sx,sy,w,cl)=>{const hh=w*img.height/img.width,top=sy-hh;if(top>=cl||sx+w/2<-20||sx-w/2>W+20||w<1.5)return;
     const vis=Math.min(1,(cl-top)/hh);c.drawImage(img,0,0,img.width,img.height*vis,sx-w/2,top,w,hh*vis)};
-  rivalSprite=sprite;let drawn=false;
+  rivalSprite=sprite;let drawn=false,back=view.length-1;const player=()=>{shafts(view,h,clip);hero(dt);drawn=true}; // rays pass behind the player's car
+  horizonMist(c,clip);
   for(let i=view.length-1;i>=0;i--){
     const{s,a,e,clip:cl}=view[i];
-    if(!drawn&&(view[i].n-frac)*SEG<=PZ-SEG){hero(dt);drawn=true}
+    if(!drawn&&(view[i].n-frac)*SEG<=PZ-SEG)player()
     const near=(view[i].n-frac)*SEG<PZ*.55; // too close: would fill the lens
     if(!near){
       for(const o of s.items){const w=o.w*a.s*U*(FOOT[o.k]||0);if(w>14)sprite(underProp,a.x+a.w*o.x,a.y+w*.07,w,cl)}
@@ -889,8 +939,9 @@ function draw(dt){
       if(!near&&rival(r,a,e,f,sc,cl,easeShade(r,mod(r.d-cam,LEN),dt)))continue;
       if(!near)sprite(carArt[r.id][r.turn+1],lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,CARW*sc*U,cl);
       if(!near){const z=mod(r.d-cam,LEN);c.globalAlpha=easeShade(r,z,dt);sprite(carShade[r.turn+1],lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,cw,cl);c.globalAlpha=1}}}
+    if(s.i%slab===0){mist(c,view[i],view[back]);back=i-1}
   }
-  if(!drawn)hero(dt);
+  if(!drawn)player();
   c.fillStyle='rgba(255,140,50,.1)';c.fillRect(-20,-20,W+40,H+40); // everything takes a little of the sun's colour
   c.restore();
   if(p.boost&&!calm){c.strokeStyle='#ffffff90';c.lineWidth=2;c.beginPath();
@@ -938,6 +989,7 @@ function reflectScene(view,frac,bySeg,h,top){
   flip(h);backdrop(h,h+4,rg);
   // Water close to the car looks up past the top of the painted sky: carry on with the same sky folded back
   const end=Math.floor((2*h-top)*k),more=hh-end;if(more>0&&end>more){rg.setTransform(1,0,0,-1,0,2*end);rg.drawImage(sheet,0,end-more,w,more,0,end-more,w,more)}
+  flip(h);horizonMist(rg,h);let back=view.length-1;
   for(let i=view.length-1;i>=0;i--){
     const{s,a,e,n}=view[i];if((n-frac)*SEG<PZ*.55)continue;
     for(const o of s.items){const x=a.x+a.w*o.x;flip(a.y);hang(o.k==='rock'&&rocks?rocks[(s.i*7+(s.i>>3))%ROCKS][2]:look(o.k,s.i),x,a.y,o.w*a.s*U)}
@@ -947,6 +999,7 @@ function reflectScene(view,frac,bySeg,h,top){
       const f=mod(r.d,SEG)/SEG,sc=lerp(a.s,e.s,f),q=placed(r,a,e,f,sc);if(!q)continue;const b=q.v.below;
       if(b){const W2=b.w*q.k,H2=W2*b.img.height/b.img.width;rg.setTransform(k,0,0,k,0,-top*k);rg.drawImage(b.img,q.x+b.off*q.k-W2/2,q.y+b.foot*q.k-H2,W2,H2)}
       else{flip(q.y);rg.drawImage(q.v.img,q.x+q.v.off*q.k-q.v.w*q.k/2,q.y+q.v.foot*q.k-q.v.w*q.k*q.v.img.height/q.v.img.width,q.v.w*q.k,q.v.w*q.k*q.v.img.height/q.v.img.width)}}
+    if(s.i%slab===0){mist(rg,view[i],view[back],flip);back=i-1}
   }
   const u=CARW/PZ*CAMD*U/360,y=base+30*U/CAMH-4*u; // the player's car, from the frame before
   if(hmReady&&live){rg.setTransform(k,0,0,k,0,-top*k);rg.drawImage(heroM,W/2-180*u,y-70*u,360*u,290*u)}
@@ -1140,7 +1193,7 @@ function tune(dt){
   if(busy&&live){fN=fT=0;return} // a capable device: loading hiccups say nothing about its speed
   fT+=dt;if(++fN<75&&(fT<1.6||fN<8))return;const avg=fT/fN;fN=fT=0;
   if(prev&&avg>prev*.93&&avg<1/27){qual=Math.min(1,qual/.8);if(qual===1&&avg<1/27)rays=9;tuned=true;size();return}
-  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else{if(avg>1/45){road=null;live=false}tuned=qual<1}
+  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else{if(avg>1/45){road=null;live=false;slab=16}tuned=qual<1}
 }
 const DT=1/60;let last=0,acc=0;
 function frame(t){

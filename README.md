@@ -70,3 +70,4 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 - The cars are a 3D mesh built at load (`buildCar`). The player's car is drawn live; rivals, and the player's car on slow devices, use stills rendered from the same mesh.
 - The paint has a clear coat that mirrors the sky, sun and road markings (`COAT` in `racing.html` sets how glossy).
 - Puddles show a planar reflection: `reflectScene` draws the scene mirrored below the road, and the road shader shows it only where the wet mask is wet.
+- Height fog is drawn as world-fixed slabs between the scenery layers (`mist`; `FOG` is density, `FOGH` height). Light rays (`shafts`, `RAYPOWER`) are the sky smeared outwards from the sun past whatever blocks it.
