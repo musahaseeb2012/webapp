@@ -274,7 +274,8 @@ function boulder(v){
 }
 let rocks=null;
 /* Road: drawn by a small WebGL pass over the asphalt. Without WebGL the road simply keeps its painted noise. */
-const TN=1024,SPAN=4300; let road=null;
+const DRY=.85,WET=.06; // roughness either side of the wet mask
+const TN=1024,LOOPS=Math.round(LEN/4300),SPAN=LEN/LOOPS; let road=null; // whole number of tiles per lap, so there is no join at the start line
 function asphalt(){
   const cv=document.createElement('canvas'),gl=cv.getContext('webgl',{alpha:true,antialias:false,depth:false});if(!gl)return null;
   const F=new Float32Array(TN*TN),D=new Uint8Array(TN*TN),big=cells(6),small=cells(17),wob=soft(6),zone=soft(3);
@@ -285,42 +286,69 @@ function asphalt(){
   for(let y=0,i=0;y<TN;y++)for(let x=0;x<TN;x++,i++){
     const nx=(F[y*TN+(x-1&m)]-F[y*TN+(x+1&m)])/2,ny=(F[(y-1&m)*TN+x]-F[(y+1&m)*TN+x])/2,l=127/Math.hypot(nx,ny,1);
     t[i*4]=128+nx*l;t[i*4+1]=128+ny*l;t[i*4+2]=128+l;t[i*4+3]=D[i]}
+  // Wet mask: soft noise, thresholded in the shader into puddles with a damp rim
+  const MN=256,ma=soft(4),mb=soft(5),mt=new Uint8Array(MN*MN*4);
+  for(let y=0,i=0;y<MN;y++)for(let x=0;x<MN;x++,i+=4){mt[i]=clamp(128+ma(x/MN,y/MN)*110,0,255);mt[i+1]=clamp(128+mb(x/MN,y/MN)*110,0,255);mt[i+3]=255}
+  const fl=v=>v.toFixed(4);
   const P=gl.createProgram();
   for(const[type,src]of[[gl.VERTEX_SHADER,`attribute vec4 p;attribute vec2 q;varying vec2 w;varying vec2 e;
 void main(){gl_Position=vec4(p.xy*p.z,0.,p.z);w=q;e=vec2(p.w,p.z*1000.);}`],[gl.FRAGMENT_SHADER,`precision highp float;
-varying vec2 w;varying vec2 e;uniform sampler2D n;uniform vec3 L;
-vec4 look(float k){vec2 o=fract(sin(vec2(k,k+19.7)*12.9898)*4375.85);return texture2D(n,w/${SPAN}.+o);}
+varying vec2 w;varying vec2 e;uniform sampler2D n,mask;uniform vec3 L;uniform float top;
+vec4 look(float k){vec2 o=fract(sin(vec2(k,k+19.7)*12.9898)*4375.85);return texture2D(n,w/${fl(SPAN)}+o);}
+float ggx(float c,float a){float q=c*c*(a*a-1.)+1.;return a*a/(3.14159*q*q);}
+// The sky as painted above the horizon, sun included, blurred by roughness
+vec3 sky(vec3 R,float rough){
+  vec2 q=R.xy/max(R.z,.05);float t=1.-clamp(q.y/top,0.,1.);
+  vec3 k=t<.6?mix(vec3(.12,.62,.74),vec3(.56,.84,.83),t/.6):mix(vec3(.56,.84,.83),vec3(1.,.9,.72),(t-.6)/.4);
+  float d=distance(q,L.xy/L.z),b=.012+rough*.5;
+  k=mix(k,vec3(1.,.95,.81),.5*(1.-smoothstep(.32-b,.32+b,d)));
+  return mix(k,vec3(1.,.99,.92),1.-smoothstep(.2-b,.2+b,d));
+}
 void main(){
-  // Two copies, each shifted at random every ${SPAN} units and faded out where it shifts, so no crack pattern comes round again
-  float a=w.y/${SPAN}.,s=sin(3.14159*fract(a));
-  vec4 t=mix(look(floor(a+.5)+300.),look(floor(a)),smoothstep(.35,.65,s*s));
-  vec3 m=t.xyz*2.-1.,N=normalize(vec3(m.x,m.z,m.y));
-  vec3 V=normalize(vec3(-e.x,${CAMH}.,-e.y)),h=normalize(L+V);
-  float fade=1./(1.+e.y/7000.),d=(dot(N,L)/L.y-1.)*fade;
-  float sheen=pow(max(h.y,0.),26.),glint=pow(max(dot(N,h),0.),26.);
-  float lit=max(d,0.)*.34+glint*.3*fade+sheen*.1+max(glint-sheen,0.)*.8*fade,dark=max(-d,0.)*.3+t.a*.42*fade;
-  lit=min(lit,.85);gl_FragColor=vec4(vec3(1.,.93,.76)*lit,min(1.,lit+min(dark,.7)));
+  // Two copies, each shifted at random every tile and faded out where it shifts, so no crack pattern comes round again
+  float a=w.y/${fl(SPAN)},s=sin(3.14159*fract(a));
+  vec4 t=mix(look(mod(floor(a+.5),${LOOPS}.)+300.),look(mod(floor(a),${LOOPS}.)),smoothstep(.35,.65,s*s));
+  float far=1./(1.+e.y/7000.);
+  // Water gathers in the low ground, and in the cracks first
+  float m=texture2D(mask,w/${fl(LEN/Math.round(LEN/9100))}).r*.55+texture2D(mask,w.yx/vec2(${fl(LEN/Math.round(LEN/5300))},5300.)).g*.45+t.a*.05;
+  float wet=smoothstep(.55,.585,m),damp=smoothstep(.49,.56,m);
+  float rough=mix(${fl(DRY)},${fl(WET)},wet);
+  vec3 b=t.xyz*2.-1.;b.xy*=mix(1.,.035,wet); // standing water levels the surface
+  vec3 N=normalize(vec3(b.x,b.z,b.y)),V=normalize(vec3(-e.x,${CAMH}.,-e.y)),h=normalize(L+V);
+  float d=(dot(N,L)/L.y-1.)*far*(1.-wet);
+  // Direct sun: a broad dull lobe when dry, a tight one when wet. The sun is a disc, so the lobe never gets narrower than it.
+  float al=rough*rough,wide=min(1.,al+.1),F=.04+.96*pow(1.-max(dot(V,h),0.),5.);
+  float spec=ggx(max(dot(N,h),0.),wide)*F*(al/wide)*(al/wide);
+  float lit=min(.85,max(d,0.)*.5+spec*.9);
+  float dark=min(.7,max(-d,0.)*.32+t.a*.42*far*(1.-wet*.6)+damp*.3);
+  // Mirror image of the sky, stronger at a glancing angle
+  float gloss=(1.-rough)*(1.-rough),mir=min(.92,gloss*(.42+.75*pow(1.-max(dot(N,V),0.),1.5)));
+  vec3 c=vec3(1.,.93,.76)*lit;
+  gl_FragColor=vec4(sky(reflect(-V,N),rough)*mir+c*(1.-mir),1.-(1.-dark)*(1.-mir)*(1.-lit));
 }`]]){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(P,o)}
   gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS))return null;gl.useProgram(P);
   gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,TN,TN,0,gl.RGBA,gl.UNSIGNED_BYTE,t);gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,MN,MN,0,gl.RGBA,gl.UNSIGNED_BYTE,mt);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.uniform1i(gl.getUniformLocation(P,'mask'),1);gl.activeTexture(gl.TEXTURE0);
   const an=gl.getExtension('EXT_texture_filter_anisotropic');if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
   const buf=new Float32Array(DRAW*36);gl.bufferData(gl.ARRAY_BUFFER,buf.byteLength,gl.DYNAMIC_DRAW);
   [['p',4,0],['q',2,16]].forEach(([k,n,o])=>{const l=gl.getAttribLocation(P,k);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,24,o)});
-  const uL=gl.getUniformLocation(P,'L');
-  return(view,cam,top)=>{
+  const uL=gl.getUniformLocation(P,'L'),uT=gl.getUniformLocation(P,'top');
+  return(view,top)=>{
     if(gl.isContextLost())return;
     const w=Math.ceil(W*px),h=Math.ceil(H*px);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h)}
-    const from=cam-mod(cam,SPAN*256),f=U*CAMD;let n=0; // keep numbers small enough for the shader
+    const f=U*CAMD;let n=0;
     const pt=(x,y,z,wx,wz)=>{buf[n++]=x/W*2-1;buf[n++]=1-y/H*2;buf[n++]=z/1000;buf[n++]=(x-W/2)*z/f;buf[n++]=wx;buf[n++]=wz};
     for(const v of view){if(!v.vis)continue;const{a,e}=v;
       const end=(y)=>{const t=(a.y-y)/(a.y-e.y),z=1/lerp(1/v.z1,1/v.z2,t);return[lerp(a.x,e.x,t),y,lerp(a.w,e.w,t),z]};
-      const[x1,y1,w1,z1]=end(v.low),[x2,y2,w2,z2]=end(e.y),g1=cam-from+z1,g2=cam-from+z2;
+      const[x1,y1,w1,z1]=end(v.low),[x2,y2,w2,z2]=end(e.y),g0=v.s.i*SEG-v.z1,g1=g0+z1,g2=g0+z2; // position along the lap
       pt(x1-w1,y1,z1,-ROAD,g1);pt(x1+w1,y1,z1,ROAD,g1);pt(x2-w2,y2,z2,-ROAD,g2);
       pt(x2-w2,y2,z2,-ROAD,g2);pt(x1+w1,y1,z1,ROAD,g1);pt(x2+w2,y2,z2,ROAD,g2)}
     gl.bufferSubData(gl.ARRAY_BUFFER,0,buf.subarray(0,n));
     gl.uniform3fv(uL,norm([-.26*W/f,hor*.55/f,1])); // towards the sun where it is drawn
+    gl.uniform1f(uT,hor/f);
     gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,n/6);
     const y=clamp(Math.floor(top*px),0,h-1);c.drawImage(cv,0,y,w,h-y,0,y/px,w/px,(h-y)/px);
   };
@@ -540,7 +568,7 @@ function draw(dt){
     const fog=(n/DRAW)**3*.75;if(fog>.02){c.globalAlpha=fog;c.fillStyle='#cfe6d2';c.fillRect(-20,Y2,W+40,Y1-Y2);c.globalAlpha=1}
   }
   for(const v of view)if(v.vis)rough(v.a,v.e,v.z1,v.z2,v.low,v.e.y,cam); // after every flat fill, so no strip edge is left bare
-  if(road)road(view,cam,clip);
+  if(road)road(view,clip);
   // Far to near: scenery, rivals, then the player at their own depth
   const bySeg=new Map();
   for(const r of S.cars){const i=Math.floor(mod(r.d,LEN)/SEG)%N;(bySeg.get(i)||bySeg.set(i,[]).get(i)).push(r)}
