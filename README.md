@@ -55,3 +55,11 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 - Vanilla JavaScript (ES6+)
 - Node.js HTTP server
 - localStorage API for data persistence
+
+## Corniche Rush (racing game)
+
+`racing.html` is a self-contained arcade racer, separate from the to-do app. Run `npm start` and open
+`http://localhost:3000/racing.html`, or open the file directly in a browser.
+
+- Arrows or WASD drive, Space nitro, P pause, M sound. Touch controls appear on phones.
+- Three laps against eleven rivals, at three difficulty levels. Best times are kept in localStorage.
