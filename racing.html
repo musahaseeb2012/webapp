@@ -122,7 +122,7 @@ button,#menu>div,.card>div,.row span,#place,#clock,#dash,#tank,#tank i,#lights,#
 
 <script>
 {
-const $=id=>document.getElementById(id), cv=$('view'), c=cv.getContext('2d');
+const $=id=>document.getElementById(id), cv=$('view'), c=cv.getContext('2d'), main=c;
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), mod=(a,n)=>((a%n)+n)%n, lerp=(a,b,t)=>a+(b-a)*t;
 const fmt=t=>{const d=Math.round(t*10);return Math.floor(d/600)+':'+String(Math.floor(d%600/10)).padStart(2,'0')+'.'+d%10};
@@ -344,17 +344,9 @@ function asphalt(){
   const P=gl.createProgram();
   for(const[type,src]of[[gl.VERTEX_SHADER,`attribute vec4 p;attribute vec2 q;varying vec2 w;varying vec2 e;
 void main(){gl_Position=vec4(p.xy*p.z,0.,p.z);w=q;e=vec2(p.w,p.z*1000.);}`],[gl.FRAGMENT_SHADER,`precision highp float;
-varying vec2 w;varying vec2 e;uniform sampler2D n,mask;uniform vec3 L;uniform float top;
+varying vec2 w;varying vec2 e;uniform sampler2D n,mask,sheet;uniform vec3 L,screen;
 vec4 look(float k){vec2 o=fract(sin(vec2(k,k+19.7)*12.9898)*4375.85);return texture2D(n,w/${fl(SPAN)}+o);}
 float ggx(float c,float a){float q=c*c*(a*a-1.)+1.;return a*a/(3.14159*q*q);}
-// The sky as painted above the horizon, sun included, blurred by roughness
-vec3 sky(vec3 R,float rough){
-  vec2 q=R.xy/max(R.z,.05);float t=1.-clamp(q.y/top,0.,1.);
-  vec3 k=t<.55?mix(vec3(.23,.56,.68),vec3(.73,.8,.71),t/.55):mix(vec3(.73,.8,.71),vec3(1.,.7,.4),(t-.55)/.45);
-  float d=distance(q,L.xy/L.z),b=.012+rough*.5;
-  k=mix(k,vec3(1.,.87,.58),.6*(1.-smoothstep(.1,.7,d)));
-  return mix(k,vec3(1.,.96,.78),1.-smoothstep(.15-b,.15+b,d));
-}
 void main(){
   // Two copies, each shifted at random every tile and faded out where it shifts, so no crack pattern comes round again
   float a=w.y/${fl(SPAN)},s=sin(3.14159*fract(a));
@@ -366,28 +358,36 @@ void main(){
   float rough=mix(${fl(DRY)},${fl(WET)},wet);
   vec3 b=t.xyz*2.-1.;b.xy*=mix(1.,.035,wet); // standing water levels the surface
   vec3 N=normalize(vec3(b.x,b.z,b.y)),V=normalize(vec3(-e.x,${CAMH}.,-e.y)),h=normalize(L+V);
+  // Where this pixel falls on the sheet: mirrored scene in the top half, shadows in the bottom half
+  vec2 at=vec2(gl_FragCoord.x/screen.x,clamp((screen.y-gl_FragCoord.y-screen.z)/(screen.y-screen.z),0.,1.));
+  float shade=texture2D(sheet,vec2(at.x,.5+.5*clamp(at.y,.01,.99))).a;
   float d=(dot(N,L)-L.y)*2.6*far*(1.-wet); // a low sun rakes across the surface
   // Direct sun: a broad dull lobe when dry, a tight one when wet. The sun is a disc, so the lobe never gets narrower than it.
   float al=rough*rough,wide=min(1.,al+.1),F=.04+.96*pow(1.-max(dot(V,h),0.),5.);
   float spec=ggx(max(dot(N,h),0.),wide)*F*(al/wide)*(al/wide);
-  float lit=min(.85,max(d,0.)*.5+spec*.9);
+  float lit=min(.85,max(d,0.)*.5+spec*.9)*(1.-shade*.85);
   float dark=min(.7,max(-d,0.)*.32+t.a*.42*far*(1.-wet*.6)+damp*.3);
   // Mirror image of the sky, stronger at a glancing angle
-  float gloss=(1.-rough)*(1.-rough),mir=min(.92,gloss*(.42+.75*pow(1.-max(dot(N,V),0.),1.5)));
+  float gloss=(1.-rough)*(1.-rough),mir=wet*min(.92,gloss*(.42+.75*pow(1.-max(dot(N,V),0.),1.5)));
   vec3 c=vec3(1.,.86,.6)*lit;
-  gl_FragColor=vec4(sky(reflect(-V,N),rough)*mir+c*(1.-mir),1.-(1.-dark)*(1.-mir)*(1.-lit));
+  // Water is never quite still: nudge the lookup by the leftover slope, and smear it a little lengthways
+  vec2 q=at+N.xz*vec2(.35,.6);float dy=.006+rough*.05;vec3 below=vec3(0.);
+  for(int i=0;i<3;i++)below+=texture2D(sheet,vec2(q.x,.5*clamp(q.y+(float(i)-1.)*dy,.004,.992))).rgb/3.;
+  gl_FragColor=vec4(below*mir+c*(1.-mir),1.-(1.-dark)*(1.-mir)*(1.-lit));
 }`]]){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(P,o)}
   gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS))return null;gl.useProgram(P);
   gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,TN,TN,0,gl.RGBA,gl.UNSIGNED_BYTE,t);gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,MN,MN,0,gl.RGBA,gl.UNSIGNED_BYTE,mt);gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.uniform1i(gl.getUniformLocation(P,'mask'),1);gl.activeTexture(gl.TEXTURE0);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.uniform1i(gl.getUniformLocation(P,'mask'),1);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+  for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  gl.uniform1i(gl.getUniformLocation(P,'sheet'),2);gl.activeTexture(gl.TEXTURE0);
   const an=gl.getExtension('EXT_texture_filter_anisotropic');if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
   const buf=new Float32Array(DRAW*36);gl.bufferData(gl.ARRAY_BUFFER,buf.byteLength,gl.DYNAMIC_DRAW);
   [['p',4,0],['q',2,16]].forEach(([k,n,o])=>{const l=gl.getAttribLocation(P,k);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,24,o)});
-  const uL=gl.getUniformLocation(P,'L'),uT=gl.getUniformLocation(P,'top');
-  return(view,top)=>{
+  const uL=gl.getUniformLocation(P,'L'),uS=gl.getUniformLocation(P,'screen');
+  return(view,top,sheet)=>{
     if(gl.isContextLost())return;
     const w=Math.ceil(W*px),h=Math.ceil(H*px);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h)}
     const f=U*CAMD;let n=0;
@@ -399,7 +399,8 @@ void main(){
       pt(x2-w2,y2,z2,-ROAD,g2);pt(x1+w1,y1,z1,ROAD,g1);pt(x2+w2,y2,z2,ROAD,g2)}
     gl.bufferSubData(gl.ARRAY_BUFFER,0,buf.subarray(0,n));
     const q=sunAt();gl.uniform3fv(uL,norm([q.x/f,q.y/f,1])); // towards the sun where it is drawn
-    gl.uniform1f(uT,hor/f);
+    gl.uniform3f(uS,w,h,top*px);
+    gl.activeTexture(gl.TEXTURE2);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet);
     gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,n/6);
     const y=clamp(Math.floor(top*px),0,h-1);c.drawImage(cv,0,y,w,h-y,0,y/px,w/px,(h-y)/px);
   };
@@ -531,10 +532,11 @@ function openGarage(){
   const CW=640,CH=420,cv=document.createElement('canvas');cv.width=CW;cv.height=CH;
   const gl=cv.getContext('webgl',{alpha:true,antialias:true,depth:true,preserveDrawingBuffer:false});if(!gl||!gl.getExtension('OES_element_index_uint'))return null;
   const car=buildCar(),TILT=9.5*Math.PI/180,D=9;
-  const VS=`attribute vec3 a,b;uniform mat3 R;uniform vec3 T,view;uniform vec4 fit;varying vec3 P,N,O;varying float w;
+  // up is -1 for the car's image below the road
+  const VS=`attribute vec3 a,b;uniform mat3 R;uniform vec3 T,view;uniform float up;uniform vec4 fit;varying vec3 P,N,O;varying float w;
 void main(){O=a;vec3 p=R*a+T-vec3(0.,0.,${AXLE[0]});vec3 n=R*b;float s=sin(view.x),c=cos(view.x);
   P=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);N=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
-  float y=P.y*view.z+P.z*view.y,z=P.z*view.z-P.y*view.y;w=${D}.+z;
+  float y=P.y*up*view.z+P.z*view.y,z=P.z*view.z-P.y*up*view.y;w=${D}.+z;
   gl_Position=vec4(P.x*fit.x+fit.z*w,y*fit.y+fit.w*w,(w*20.-96.)/12.,w);}`;
   const CUT=`if(cut>.5&&abs(O.x)>.55&&min(length(O.zy-vec2(${AXLE[0]},${WR})),length(O.zy-vec2(${AXLE[1]},${WR})))<.402)discard;`;
   const FD=`precision highp float;varying vec3 P,N,O;varying float w;uniform float cut;
@@ -606,7 +608,7 @@ void main(){${CUT}
   gl_FragColor=vec4(min(c,1.)*alpha,alpha);}`;
   const prog=(fs)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(p,o)}
     gl.bindAttribLocation(p,0,'a');gl.bindAttribLocation(p,1,'b');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return null;
-    const u={};for(const k of['R','T','view','fit','cut','brake','px','m','tint','L','eye','depth','place','verge'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
+    const u={};for(const k of['R','T','view','fit','cut','brake','px','m','tint','L','eye','depth','place','verge','up'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
   const deep=prog(FD),lit=prog(FS);if(!deep||!lit)return null;
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,car.data,gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,car.idx,gl.STATIC_DRAW);
@@ -620,15 +622,15 @@ void main(){${CUT}
   const mul=(a,b)=>{const o=[];for(let j=0;j<3;j++)for(let i=0;i<3;i++)o.push(a[i]*b[j*3]+a[i+3]*b[j*3+1]+a[i+6]*b[j*3+2]);return o};
   const sT=Math.sin(TILT),cT=Math.cos(TILT);
   // k: canvas pixels per unit; the ground under the rear axle lands on (cx, by)
-  const render=({yaw=0,roll=0,dive=0,lift=0,steer=0,spin=0,brake=0,tint,k,cx,by,place=[0,0],verge=[.9,.74,.5]})=>{
+  const render=({yaw=0,roll=0,dive=0,lift=0,steer=0,spin=0,brake=0,up=1,tint,k,cx,by,place=[0,0],verge=[.9,.74,.5]})=>{
     if(gl.isContextLost())return null;
     const body=mul(rz(roll),rx(dive)),nodes=[];
     for(const[a,z]of AXLE.entries())for(const s of[-1,1])nodes.push([mul(ry((a?steer:0)+(s<0?Math.PI:0)),rx(s<0?-spin:spin)),[s*.835,WR,z],mul(ry((a?steer:0)+(s<0?Math.PI:0)),rx(0))]);
     const sun=sunAt(),Lw=norm([sun.x/sun.f,sun.y/sun.f,1]);
     for(const[g,f]of[[deep,fb],[lit,null]]){
       gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.viewport(0,0,CW,CH);gl.clearColor(0,0,0,0);gl.disable(gl.BLEND);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(g.p);
-      const u=g.u;gl.uniform3f(u.view,yaw,sT,cT);gl.uniform4f(u.fit,k*D*2/CW,k*D*2/CH,cx*2/CW-1,1-by*2/CH);
-      if(g===lit){gl.uniform1f(u.brake,brake);gl.uniform1f(u.px,k);gl.uniform3fv(u.tint,tint);gl.uniform3fv(u.L,Lw);gl.uniform3f(u.eye,0,sT*D,-cT*D);gl.uniform1i(u.depth,0);gl.uniform2fv(u.place,place);gl.uniform3fv(u.verge,verge)}
+      const u=g.u;gl.uniform3f(u.view,yaw,sT,cT);gl.uniform1f(u.up,up);gl.uniform4f(u.fit,k*D*2/CW,k*D*2/CH,cx*2/CW-1,1-by*2/CH);
+      if(g===lit){gl.uniform1f(u.brake,brake);gl.uniform1f(u.px,k);gl.uniform3fv(u.tint,tint);gl.uniform3fv(u.L,Lw);gl.uniform3f(u.eye,0,up*sT*D,-cT*D);gl.uniform1i(u.depth,0);gl.uniform2fv(u.place,place);gl.uniform3fv(u.verge,verge)}
       for(const p of car.parts){
         if(p.mat===M.glass){if(g===deep)continue;gl.enable(gl.BLEND);gl.depthMask(false)}
         gl.uniform1f(u.cut,p.cut?1:0);if(g===lit)gl.uniform1i(u.m,p.mat);
@@ -639,7 +641,7 @@ void main(){${CUT}
     return cv;
   };
   // Where a point on the car lands, in the units render() was given
-  const spot=(x,y,z,yaw,k,cx,by)=>{z-=AXLE[0];const s=Math.sin(yaw),c=Math.cos(yaw),X=x*c+z*s,Z=z*c-x*s,q=D/(D+Z*cT-y*sT)*k;return[cx+X*q,by-(y*cT+Z*sT)*q]};
+  const spot=(x,y,z,yaw,k,cx,by,up=1)=>{z-=AXLE[0];y*=up;const s=Math.sin(yaw),c=Math.cos(yaw),X=x*c+z*s,Z=z*c-x*s,q=D/(D+Z*cT-y*sT)*k;return[cx+X*q,by-(y*cT+Z*sT)*q]};
   // Time it once. If a live car would eat the frame, the player's car uses stills like the rivals do.
   const px=new Uint8Array(4),shot=()=>{render({tint:[1,0,0],k:288,cx:320,by:387});gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px)};
   shot();const t0=performance.now();shot();shot();const ms=(performance.now()-t0)/2;if(ms>14){live=false;coarse=true}
@@ -648,17 +650,18 @@ void main(){${CUT}
 const rgb=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)/255,(n>>8&255)/255,(n&255)/255]};
 // Rivals: the same model photographed from nine angles in each colour
 const YAWS=9,YAW=.145,fleet=[];
-function photograph(id,i){
-  const k=104,by=300,yaw=(i-(YAWS-1)/2)*YAW,cx=320;
-  let lo=1e9,hi=-1e9,up=1e9;for(const x of[-1.02,1.02])for(const z of[-.1,4.45])for(const y of[0,1.2]){const[a,b]=garage.spot(x,y,z,yaw,k,cx,by);lo=Math.min(lo,a);hi=Math.max(hi,a);up=Math.min(up,b)}
-  lo=Math.floor(lo-4);up=Math.floor(up-4);const w=Math.ceil(hi+4)-lo,h=by+16-up,src=garage.render({yaw,tint:rgb(COL[id]),k,cx,by,spin:id});
-  return src&&{img:make(w,h,g=>{g.drawImage(src,lo,up,w,h,0,0,w,h);age(g,w,h,30+id,.7,.2)}),w:w/k,off:(w/2+lo-cx)/k,foot:16/k};
+function photograph(id,i,up=1){ // up=-1: its mirror image, at half size
+  const k=up>0?104:52,by=up>0?300:140,yaw=(i-(YAWS-1)/2)*YAW,cx=320;
+  let lo=1e9,hi=-1e9,top=1e9,end=by+12;for(const x of[-1.02,1.02])for(const z of[-.1,4.45])for(const y of[0,1.2]){const[a,b]=garage.spot(x,y,z,yaw,k,cx,by,up);lo=Math.min(lo,a);hi=Math.max(hi,a);top=Math.min(top,b);end=Math.max(end,b)}
+  lo=Math.floor(lo-4);top=Math.floor(top-4);const w=Math.ceil(hi+4)-lo,h=Math.ceil(end+4)-top,src=garage.render({up,yaw,tint:rgb(COL[id]),k,cx,by,spin:id});
+  return src&&{img:make(w,h,g=>{g.drawImage(src,lo,top,w,h,0,0,w,h);age(g,w,h,30+id,.7,.2)}),w:w/k,off:(w/2+lo-cx)/k,foot:(top+h-by)/k};
 }
 function album(id,done){ // one angle at a time, so the game keeps running meanwhile
   const set=[],want=coarse?[4,2,6]:[4,3,5,2,6,1,7,0,8];let n=0;
   const next=()=>{
     if(!garage)return done();
     const i=want[n++],v=photograph(id,i);if(!v)return done();
+    if(!coarse)v.below=photograph(id,i,-1);
     set[i]=v;if(n<want.length)return setTimeout(next,4);
     const near=q=>want.reduce((b,w)=>Math.abs(w-q)<Math.abs(b-q)?w:b);
     fleet[id]=Array.from({length:YAWS},(_,q)=>set[near(q)]);done()};
@@ -791,7 +794,7 @@ function bakeSky(){ // the sky never moves, so its noise is painted once per win
   c.fillStyle=g;c.fillRect(0,0,W,h+1);noise(c,()=>c.fillRect(0,0,W,h+1),0,0,2.3,.55,1/px);
   const q=sunAt(),X=W/2+q.x,Y=hor-q.y,glow=c.createRadialGradient(X,Y,0,X,Y,U*1.5);glow.addColorStop(0,'#ffe2a0d0');glow.addColorStop(.35,'#ffc06a60');glow.addColorStop(1,'#ffc06a00');c.fillStyle=glow;c.fillRect(0,0,W,h+1)});
 }
-function backdrop(h,land){ // land: where the ground begins; nothing below it shows
+function backdrop(h,land,c=main){ // land: where the ground begins; nothing below it shows
   c.drawImage(sky,0,h-skyH,W,skyH);
   const R=Math.max(W,900),o=S.bg*R*2;
   const sun=sunAt();c.drawImage(sunArt,W/2+sun.x-U*.2,h-sun.y-U*.2,U*.4,U*.4);
@@ -859,11 +862,11 @@ function draw(dt){
     const fog=(n/DRAW)**3*.75;if(fog>.02){c.globalAlpha=fog;c.fillStyle='#f2cf9c';c.fillRect(-20,Y2,W+40,Y1-Y2);c.globalAlpha=1}
   }
   for(const v of view)if(v.vis)rough(v.a,v.e,v.z1,v.z2,v.low,v.e.y,cam); // after every flat fill, so no strip edge is left bare
-  if(road)road(view,clip);
-  gather(view,frac);shadows(view,frac,clip);
-  // Far to near: scenery, rivals, then the player at their own depth
   const bySeg=new Map();
   for(const r of S.cars){const i=Math.floor(mod(r.d,LEN)/SEG)%N;(bySeg.get(i)||bySeg.set(i,[]).get(i)).push(r)}
+  gather(view,frac);shadows(view,frac,clip);
+  if(road)road(view,clip,reflectScene(view,frac,bySeg,h,clip)); // after the shadows: a mirror is not dimmed by shade
+  // Far to near: scenery, rivals, then the player at their own depth
   const sprite=(img,sx,sy,w,cl)=>{const hh=w*img.height/img.width,top=sy-hh;if(top>=cl||sx+w/2<-20||sx-w/2>W+20||w<1.5)return;
     const vis=Math.min(1,(cl-top)/hh);c.drawImage(img,0,0,img.width,img.height*vis,sx-w/2,top,w,hh*vis)};
   rivalSprite=sprite;let drawn=false;
@@ -893,7 +896,7 @@ function draw(dt){
   if(p.boost&&!calm){c.strokeStyle='#ffffff90';c.lineWidth=2;c.beginPath();
     for(let i=0;i<26;i++){const a=Math.random()*6.3,r=Math.max(W,H)*(.36+Math.random()*.2);c.moveTo(W/2+Math.cos(a)*r,hor+Math.sin(a)*r);c.lineTo(W/2+Math.cos(a)*r*1.25,hor+Math.sin(a)*r*1.25)}c.stroke()}
 }
-function gantry(a,cl){
+function gantry(a,cl,c=main){
   const w=a.w*1.18,hh=a.w*.95,t=a.w*.24;if(w<4)return;
   c.save();c.beginPath();c.rect(-20,-H,W+40,H+cl);c.clip();
   for(const k of[-1,1])box(c,k<0?'#fff7e8':'#cbbfa8',a.x+k*w-w*.03,a.y-hh,w*.06,hh);
@@ -903,6 +906,7 @@ function gantry(a,cl){
   c.fillStyle='#ffd35c';c.textAlign='center';c.textBaseline='middle';c.font=`${t*.62}px "Racing Sans One","Arial Black",sans-serif`;c.fillText('Corniche Rush',a.x,a.y-hh-t*.56);
   c.restore();
 }
+const heroM=make(360,290,()=>{}),hm=heroM.getContext('2d');let hmReady=false; // the player's car as seen in the water
 const pose={roll:0,dive:0,v:0,spin:0,stop:0};
 function hero3d(p,pct,dt){
   if(!garage)return false;
@@ -912,16 +916,53 @@ function hero3d(p,pct,dt){
   if(live){const src=garage.render({yaw,roll:pose.roll,dive:pose.dive,lift:calm?0:Math.sin(p.d*.011)*.006*pct,steer:p.turn*.32,spin:pose.spin,brake:pose.stop,tint:rgb(COL[0]),place:[p.x*ROAD/270,mod(p.d,SEG*8)/270],verge:rgb(GROUND[at(p.d).zone][0]),k:PXU*q,cx:180*q,by:218*q});
     if(!src)return false;hg.drawImage(src,0,0,360,garage.CH/q)}
   else{const set=fleet[0];if(!set)return false;const i=clamp(Math.round(yaw/YAW),-1,1)+(YAWS-1)/2,f=set[i],w=f.w*PXU,h=w*f.img.height/f.img.width;hg.drawImage(f.img,180+f.off*PXU-w/2,218+f.foot*PXU-h,w,h)}
+  if(live&&road){const m=.5*q,src=garage.render({up:-1,yaw,roll:pose.roll,dive:pose.dive,steer:p.turn*.32,spin:pose.spin,brake:pose.stop,tint:rgb(COL[0]),place:[p.x*ROAD/270,mod(p.d,SEG*8)/270],verge:rgb(GROUND[at(p.d).zone][0]),k:PXU*m,cx:180*m,by:70*m});
+    if(src){hm.globalCompositeOperation='copy';hm.drawImage(src,0,0,360*m,290*m,0,0,360,290);hmReady=true}}
   age(hg,360,300,30,.7,.16); // a light touch, or it dulls the clear coat
   if(pose.stop>.05)for(const x of[-.63,-.4,.4,.63]){const[X,Y]=spot(x,.615,-.05),g=hg.createRadialGradient(X,Y,2,X,Y,30);g.addColorStop(0,`rgba(255,90,40,${pose.stop*.75})`);g.addColorStop(1,'rgba(255,40,20,0)');hg.fillStyle=g;hg.fillRect(X-30,Y-30,60,60)}
   if(p.boost)for(const s of[-1,1]){const[X,Y]=spot(s*.42,.295,-.08),l=12+Math.random()*16;oval(hg,'#2fd0ff80',X,Y+l*.35,19,l);oval(hg,'#d8f6ff',X,Y+l*.1,9,l*.5)}
   return true;
 }
+/* ---------- Planar reflection ----------
+   The scene again, upside down below the road: every object hangs from the point where it meets the ground, the sky from
+   the horizon. Drawn at reduced size and handed to the road shader, which shows it only where the wet mask says water.
+   The sheet's lower half carries the shadow map, so one upload serves both. */
+const sheet=document.createElement('canvas'),rg=sheet.getContext('2d');
+function reflectScene(view,frac,bySeg,h,top){
+  const k=.5,w=Math.ceil(W*k),hh=Math.max(8,Math.ceil((H-top)*k));
+  if(sheet.width!==w||sheet.height!==hh*2){sheet.width=w;sheet.height=hh*2}
+  rg.setTransform(1,0,0,1,0,0);rg.globalAlpha=1;rg.fillStyle='#3a8fae';rg.fillRect(0,0,w,hh);
+  rg.save();rg.beginPath();rg.rect(0,0,w,hh);rg.clip();
+  const flip=y=>rg.setTransform(k,0,0,-k,0,(2*y-top)*k), hang=(img,x,y,w)=>{ // y: ground contact
+    const tall=w*img.height/img.width;if(w<3||y-tall*.05>H+20||x+w/2<-20||x-w/2>W+20)return;rg.drawImage(img,x-w/2,y-tall+tall*.025,w,tall)};
+  flip(h);backdrop(h,h+4,rg);
+  // Water close to the car looks up past the top of the painted sky: carry on with the same sky folded back
+  const end=Math.floor((2*h-top)*k),more=hh-end;if(more>0&&end>more){rg.setTransform(1,0,0,-1,0,2*end);rg.drawImage(sheet,0,end-more,w,more,0,end-more,w,more)}
+  for(let i=view.length-1;i>=0;i--){
+    const{s,a,e,n}=view[i];if((n-frac)*SEG<PZ*.55)continue;
+    for(const o of s.items){const x=a.x+a.w*o.x;flip(a.y);hang(o.k==='rock'&&rocks?rocks[(s.i*7+(s.i>>3))%ROCKS][2]:look(o.k,s.i),x,a.y,o.w*a.s*U)}
+    if(cans[s.i]!==undefined&&S.took[s.i]!==Math.floor((S.p.d-PZ+n*SEG)/LEN)){flip(a.y);hang(KIND.can[0],a.x+a.w*cans[s.i],a.y,300*a.s*U)}
+    if(s.i===2){flip(a.y);gantry(a,a.y+H,rg)}
+    const rs=bySeg.get(s.i);if(rs)for(const r of rs){
+      const f=mod(r.d,SEG)/SEG,sc=lerp(a.s,e.s,f),q=placed(r,a,e,f,sc);if(!q)continue;const b=q.v.below;
+      if(b){const W2=b.w*q.k,H2=W2*b.img.height/b.img.width;rg.setTransform(k,0,0,k,0,-top*k);rg.drawImage(b.img,q.x+b.off*q.k-W2/2,q.y+b.foot*q.k-H2,W2,H2)}
+      else{flip(q.y);rg.drawImage(q.v.img,q.x+q.v.off*q.k-q.v.w*q.k/2,q.y+q.v.foot*q.k-q.v.w*q.k*q.v.img.height/q.v.img.width,q.v.w*q.k,q.v.w*q.k*q.v.img.height/q.v.img.width)}}
+  }
+  const u=CARW/PZ*CAMD*U/360,y=base+30*U/CAMH-4*u; // the player's car, from the frame before
+  if(hmReady&&live){rg.setTransform(k,0,0,k,0,-top*k);rg.drawImage(heroM,W/2-180*u,y-70*u,360*u,290*u)}
+  else{flip(y);rg.drawImage(heroC,W/2-180*u,y-218*u,360*u,300*u)}
+  rg.restore();
+  rg.setTransform(1,0,0,1,0,0);rg.clearRect(0,hh,w,hh);if(shadeW)rg.drawImage(sumC,0,0,shadeW,shadeH,0,hh,w,hh);
+  return sheet;
+}
 const booth=make(560,300,()=>{}),bg2=booth.getContext('2d');
-function rival(r,a,e,f,sc,cl,shade){ // picks the photograph that matches the angle it is seen from
-  const set=fleet[r.id];if(!set)return false;
+function placed(r,a,e,f,sc){ // the photograph that matches the angle a rival is seen from, and where it goes
+  const set=fleet[r.id];if(!set)return null;
   const wx=q=>(q.x-W/2)/(q.s*U),x1=wx(a),x2=wx(e),z=CAMD/sc,yaw=Math.atan(((x2-x1)/SEG*z-lerp(x1,x2,f)-(r.x-S.p.x)*ROAD)/CAMH*garage.sT);
-  const v=set[clamp(Math.round(yaw/YAW)+(YAWS-1)/2,0,YAWS-1)],k=270*sc*U,x=lerp(a.x,e.x,f)+sc*ROAD*U*r.x,y=lerp(a.y,e.y,f)+sc*30*U;
+  return{v:set[clamp(Math.round(yaw/YAW)+(YAWS-1)/2,0,YAWS-1)],k:270*sc*U,x:lerp(a.x,e.x,f)+sc*ROAD*U*r.x,y:lerp(a.y,e.y,f)+sc*30*U};
+}
+function rival(r,a,e,f,sc,cl,shade){
+  const at=placed(r,a,e,f,sc);if(!at)return false;const{v,k,x,y}=at;
   let img=v.img;
   if(shade>.04&&k>14){bg2.globalCompositeOperation='copy';bg2.drawImage(img,0,0);bg2.globalCompositeOperation='source-atop';bg2.globalAlpha=shade;bg2.fillStyle=COOL;bg2.fillRect(0,0,560,300);bg2.globalAlpha=1;
     const w=v.w*k,h=w*img.height/img.width,top=y+v.foot*k-h,vis=clamp((cl-top)/h,0,1),X=x+v.off*k;if(vis>0&&X+w/2>-20&&X-w/2<W+20)c.drawImage(booth,0,0,img.width,img.height*vis,X-w/2,top,w,h*vis)}
@@ -956,6 +997,7 @@ const ROWS=12, outline=img=>{ // solid width and centre of a picture at a dozen 
 const CAST=Object.fromEntries(Object.entries(art).map(([k,i])=>[k,{o:outline(i),r:i.height/i.width}])),CARCAST={o:outline(carArt[0][1]),r:230/360};
 const flat=Array(ROWS+1).fill([0,.5]);
 const RAYS=[[-.052,.003],[-.039,-.009],[-.026,.011],[-.013,-.004],[0,.008],[.013,-.011],[.026,.005],[.039,-.007],[.052,.01]]; // sun samples: across, up
+let shadeW=0,shadeH=0;
 const maskC=document.createElement('canvas'),mg=maskC.getContext('2d'),sumC=document.createElement('canvas'),sg=sumC.getContext('2d');
 let casters=[];
 function gather(view,frac){
@@ -996,7 +1038,7 @@ function shadows(view,frac,top){
     mg.fill(far);mg.beginPath();for(const o of close)lay1(mg,o,sx,sz,o.z>7000?2:1);mg.fill();
     sg.drawImage(maskC,0,0,w,h,0,0,w,h);
   }
-  c.globalAlpha=.56;c.drawImage(sumC,0,0,w,h,0,top,w/k,h/k);c.globalAlpha=1;
+  shadeW=w;shadeH=h;c.globalAlpha=.56;c.drawImage(sumC,0,0,w,h,0,top,w/k,h/k);c.globalAlpha=1;
 }
 function shadeOn(x,z){ // how much of the sun is blocked where a car stands, 0..1
   const[sx,sz]=slope(0,0);let t=0;
