@@ -73,3 +73,4 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 - Height fog is drawn as world-fixed slabs between the scenery layers (`mist`; `FOG` is density, `FOGH` height). Light rays (`shafts`, `RAYPOWER`) are the sky smeared outwards from the sun past whatever blocks it.
 - Motion blur (`trace`, `smear`): each pixel is smeared by how far it moved on screen during `SHUTTER` seconds. The player's car is drawn after it. Off for reduced-motion users and on slow devices.
 - Nitro flames are computed brighter than white (`HOT` times) and only the part above white blooms (`BLOOM` sets how much).
+- ACES tone mapping runs last (`openTone`): the sun, rays and flames are added above white, then rolled off. `EXPOSURE` sets overall brightness, `SUN` the sun's colour. Slow devices skip it and keep the rays off the sun instead.

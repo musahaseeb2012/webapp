@@ -284,7 +284,8 @@ const underCar=ground(true),underProp=ground(false), FOOT={villa:1.1,rock:1.15,c
 const KIND={};Object.entries(art).forEach(([k,img],i)=>KIND[k]=Array.from({length:k==='can'?1:5},(_,v)=>make(img.width,img.height,(g,w,h)=>{g.drawImage(img,0,0);age(g,w,h,i*5+v+1,.7,k==='villa'?.75:1.1);dim(g,PROPAO[k],w,h)})));
 const look=(k,i)=>KIND[k][(i*7+(i>>3))%KIND[k].length];
 const PUFF={};['#d9b98c','#eef4f2'].forEach((col,i)=>PUFF[col]=[0,1,2,3].map(v=>make(96,96,g=>{oval(g,col,48,48,46,46);age(g,96,96,60+i*4+v,.4)})));
-const sunArt=make(540,540,g=>{oval(g,'#ffdf9a70',270,270,268,268);oval(g,'#fff6d2',270,270,170,170);age(g,540,540,71,1,.1)});
+const sunArt=make(540,540,g=>{oval(g,'#ffdf9a70',270,270,268,268);const q=g.createRadialGradient(270,270,40,270,270,170);q.addColorStop(0,'#fff0b0');q.addColorStop(1,'#ffdf86');oval(g,q,270,270,170,170);age(g,540,540,71,1,.1)});
+const sunKey=make(540,540,g=>{oval(g,'#ffdf9a70',270,270,268,268);oval(g,'#fff028',270,270,170,170)}); // for the last pass, which swaps this yellow for the sun's real brightness
 const cloudArt=[0,1,2,3,4,5].map(v=>make(460,170,g=>{g.fillStyle='#ffffffd0';g.beginPath();g.ellipse(230,120,220,34,0,0,7);g.ellipse(180,96,80,42,0,0,7);g.ellipse(290,104,70,32,0,0,7);g.fill();age(g,460,170,80+v,.8,.6)}));
 /* ---------- Normal maps: a height field with cracks, turned into surface directions and lit per pixel ---------- */
 function cells(n){ // distance to the nearest border between random cells; borders are the cracks. Wraps.
@@ -797,7 +798,7 @@ function bakeSky(){ // the sky never moves, so its noise is painted once per win
 function backdrop(h,land,c=main){ // land: where the ground begins; nothing below it shows
   c.drawImage(sky,0,h-skyH,W,skyH);
   const R=Math.max(W,900),o=S.bg*R*2;
-  const sun=sunAt();c.drawImage(sunArt,W/2+sun.x-U*.2,h-sun.y-U*.2,U*.4,U*.4);
+  const sun=sunAt();c.drawImage(tone&&c===main?sunKey:sunArt,W/2+sun.x-U*.2,h-sun.y-U*.2,U*.4,U*.4);
   for(let i=0;i<6;i++){const x=mod(i*R*.37-o*.35,R*2.2)-R*.3,y=h*(.18+(i*37%50)/100),q=U*(.1+i%3*.04);
     c.drawImage(cloudArt[i],x-q*2.3,y-q*1.2,q*4.6,q*1.7)}
   // Sea with headlands behind and in front
@@ -854,7 +855,7 @@ const RAYPOWER=1, beam=[0,1].map(()=>{const e=document.createElement('canvas');r
 let beamAge=0,beamNow=null;
 function shafts(view,h,land){
   const k=1/5,w=Math.ceil(W*k),hh=Math.ceil(H*k),q=sunAt(),X=W/2+q.x,Y=h-q.y;let[a,b]=beam;
-  const lay=()=>{c.globalCompositeOperation='screen';c.globalAlpha=RAYPOWER;c.drawImage(beamNow,0,0,w,hh,0,0,w/k,hh/k);c.globalCompositeOperation='source-over';c.globalAlpha=1};
+  const lay=()=>{if(tone)return;c.globalCompositeOperation='screen';c.globalAlpha=RAYPOWER;c.drawImage(beamNow,0,0,w,hh,0,0,w/k,hh/k);c.globalCompositeOperation='source-over';c.globalAlpha=1};
   if(slab>4&&beamNow&&beamNow.width===w&&beamNow.height===hh&&++beamAge%3)return lay(); // slow devices: a new picture every third frame
   for(const v of beam)if(v.e.width!==w||v.e.height!==hh){v.e.width=w;v.e.height=hh}
   let g=a.g;g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.clearRect(0,0,w,hh);g.setTransform(k,0,0,k,0,0);
@@ -872,6 +873,7 @@ function shafts(view,h,land){
   for(const m of[1.08,1.17,1.36,1.8,3]){ // each pass doubles the number of copies along the ray
     g=b.g;g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='copy';g.globalAlpha=1;g.drawImage(a.e,0,0);
     g.globalCompositeOperation='source-over';g.globalAlpha=.5;g.setTransform(m,0,0,m,X*k*(1-m),Y*k*(1-m));g.drawImage(a.e,0,0);[a,b]=[b,a]}
+  if(!tone){g=a.g;g.setTransform(k,0,0,k,0,0);g.globalAlpha=.85;oval(g,'#000',X,Y,U*.4*170/540,U*.4*170/540);g.globalAlpha=1} // no last pass: keep the rays off the sun's face, so they cannot bleach it
   beamNow=a.e;lay();
 }
 /* ---------- Motion blur ----------
@@ -1033,6 +1035,7 @@ function draw(dt){
   c.restore();
   if(p.boost&&!calm){c.strokeStyle='#ffffff90';c.lineWidth=2;c.beginPath();
     for(let i=0;i<26;i++){const a=Math.random()*6.3,r=Math.max(W,H)*(.36+Math.random()*.2);c.moveTo(W/2+Math.cos(a)*r,hor+Math.sin(a)*r);c.lineTo(W/2+Math.cos(a)*r*1.25,hor+Math.sin(a)*r*1.25)}c.stroke()}
+  if(tone)tone(h);
 }
 function gantry(a,cl,c=main){
   const w=a.w*1.18,hh=a.w*.95,t=a.w*.24;if(w<4)return;
@@ -1110,6 +1113,54 @@ function rival(r,a,e,f,sc,cl,shade){
   return true;
 }
 let rivalSprite;
+/* ---------- Tone mapping ----------
+   The last thing that happens to the picture. The painted scene is turned back into light; the sun, its rays and the
+   flames are added at their real strength, far above white; then the ACES film curve brings it all into the screen's range.
+   Bright things roll off gently instead of clipping, so the sun stays a golden disc however much light falls over it. */
+const EXPOSURE=1.55, SUN=[6,1.75,.05], RAYLIGHT=.65; // SUN: red, green, blue, where 1 is a white wall
+let tone=null;
+function openTone(){
+  const cv=document.createElement('canvas'),gl=cv.getContext('webgl',{alpha:false,antialias:false,depth:false});if(!gl)return null;
+  const P=gl.createProgram();
+  for(const[type,src]of[[gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'],[gl.FRAGMENT_SHADER,`precision highp float;
+uniform sampler2D img,rays,fire;uniform vec2 res;uniform vec3 disc,sun;uniform vec4 box,car;uniform float px,ray,ev;
+// Stephen Hill's fit of the ACES reference and output transforms
+vec3 aces(vec3 c){
+  vec3 v=c*mat3(.59719,.35458,.04823,.07600,.90834,.01566,.02840,.13383,.83777);
+  v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081);
+  return clamp(v*mat3(1.60475,-.53108,-.07367,-.10208,1.10813,-.00605,-.00327,-.07276,1.07602),0.,1.);}
+void main(){
+  vec2 p=vec2(gl_FragCoord.x/px,res.y-gl_FragCoord.y/px);
+  vec3 s=texture2D(img,p/res).rgb,c=pow(s,vec3(2.2));
+  float y=dot(c,vec3(.2126,.7152,.0722));c=max(mix(vec3(y),c,1.16),0.)*(1.+1.1*y*y*y);
+  c*=mix(vec3(1.),vec3(1.42,.93,.62),smoothstep(.12,.75,y)); // ACES bleaches orange towards yellow: lean the bright tones the other way first
+  // painted whites were already squeezed: give them back some strength, and a little colour
+  float d=length(p-disc.xy)/disc.z,k=smoothstep(.22,.55,min(s.r,s.g)-s.b)*(1.-smoothstep(1.01,1.05,d)); // how much of the sun shows here
+  c=mix(c,sun*mix(vec3(1.),vec3(.8,.62,.4),smoothstep(.3,1.,d)),k); // a little darker and redder towards its rim
+  vec3 b=texture2D(rays,p/res).rgb;vec2 q=(p-car.xy)/car.zw;
+  c+=b*b*vec3(1.2,.9,.6)*ray*(1.-.8*k)*(1.-.85*(1.-smoothstep(.7,1.3,length(q)))); // rays pass behind the player's car
+  vec2 f=(p-box.xy)/max(box.zw,1.);
+  if(box.z>0.&&f.x>0.&&f.x<1.&&f.y>.004&&f.y<.996){vec3 lo=texture2D(fire,vec2(f.x,f.y*.5)).rgb;c+=pow(lo,vec3(1.7))*vec3(.2,1.15,2.)+texture2D(fire,vec2(f.x,.5+f.y*.5)).rgb*vec3(12.,18.,26.);}
+  c=pow(aces(c*ev),vec3(1./2.2));
+  gl_FragColor=vec4(c+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.,1.);
+}`]]){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(P,o)}
+  gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS))return null;gl.useProgram(P);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const l=gl.getAttribLocation(P,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
+  const u={};for(const k of['res','disc','sun','box','car','px','ray','ev'])u[k]=gl.getUniformLocation(P,k);
+  ['img','rays','fire'].forEach((k,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.uniform1i(gl.getUniformLocation(P,k),i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
+    for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b)});
+  const send=(i,e)=>{gl.activeTexture(gl.TEXTURE0+i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,e)};
+  return h=>{
+    if(gl.isContextLost()){tone=null;return}
+    const w=main.canvas.width,hh=main.canvas.height;if(cv.width!==w||cv.height!==hh){cv.width=w;cv.height=hh;gl.viewport(0,0,w,hh)}
+    send(0,main.canvas);if(beamNow)send(1,beamNow);if(fireBox)send(2,fireC);
+    const q=sunAt(),z=CARW/PZ*CAMD*U;
+    gl.uniform2f(u.res,w/px,hh/px);gl.uniform3f(u.disc,W/2+q.x,h-q.y,U*.4*170/540);gl.uniform3fv(u.sun,SUN);gl.uniform4fv(u.box,fireBox||[0,0,0,0]);
+    gl.uniform4f(u.car,W/2,base-z*.2,z*.55,z*.34);gl.uniform1f(u.px,px);gl.uniform1f(u.ray,RAYLIGHT);gl.uniform1f(u.ev,EXPOSURE);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(cv,0,0);c.restore();
+  };
+}
 /* ---------- Flames and bloom ----------
    A screen stops at white, so the nitro flame is worked out in real brightness, where 1 is white and the core is HOT times
    that. Clipping to the screen turns the core white and leaves the cooler edge blue. Bloom takes only what is above white,
@@ -1128,16 +1179,27 @@ function flame(v){
     const i=y*n+x;[.5+.5*e*e,.62+.38*e,1].forEach((c,q)=>L[q][i]=I*c*(q===0?e:1)+(q===2?e*.5:q===1?e*.16:0))}
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x,lum=.21*L[0][i]+.72*L[1][i]+.07*L[2][i],k=lum>1?(lum-1)/lum/4:0;if(k)for(const q of[0,1,2])over[q][(y>>1)*m+(x>>1)]+=L[q][i]*k} // the bright pass: nothing at or below white gets through
   const sizes=[[2.2,.5],[6.5,.6],[17,.75]],glow=over.map((o,q)=>{const s=new Float32Array(m*m);for(const[sd,w]of sizes){const b=wide(o,m,sd);for(let i=0;i<s.length;i++)s[i]+=b[i]*w*BLOOM*[.55,.85,1.25][q]}return s});
-  return make(n,n,g=>{const M=g.createImageData(n,n),d=M.data;
+  const paint=part=>make(n,n,g=>{const M=g.createImageData(n,n),d=M.data;
     for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x,u=clamp(x/2-.25,0,m-1.01),w=clamp(y/2-.25,0,m-1.01),a=u|0,b=w|0,p=b*m+a,fx=u-a,fy=w-b,rim=smooth(0,40,Math.min(x,y,n-1-x,n-1-y));
-      for(const q of[0,1,2]){const G=glow[q];d[i*4+q]=255*Math.min(1,L[q][i]+rim*lerp(lerp(G[p],G[p+1],fx),lerp(G[p+m],G[p+m+1],fx),fy))+rnd()*.9}d[i*4+3]=255}
+      for(const q of[0,1,2]){const G=glow[q];d[i*4+q]=part?255*Math.max(0,L[q][i]-1)/16:255*Math.min(1,L[q][i]+rim*lerp(lerp(G[p],G[p+1],fx),lerp(G[p+m],G[p+m+1],fx),fy))+rnd()*.9}d[i*4+3]=255}
     g.putImageData(M,0,0)});
+  const e=paint(0);e.over=paint(1);return e; // up to white, and the rest
 }
+const fireC=document.createElement('canvas'),fg=fireC.getContext('2d');let fireBox=null;
 let burn=0,jets=[],jetAt=null; // how far the flames are lit; pipe mouths; where the car stands on screen
 function burnOn(dt){
+  fireBox=null;
   burn+=((S.p.boost?1:0)-burn)*Math.min(1,dt*16);if(burn<.03||flames.length<6||!jetAt)return;
-  c.save();c.setTransform(jetAt);c.globalCompositeOperation='lighter';
-  jets.forEach(([x,y],i)=>{const k=burn*(calm?1:.88+Math.random()*.24),v=flames[calm?i%6:Math.random()*6|0],w=FQ*(.7+.3*k);c.globalAlpha=Math.min(1,k);c.drawImage(v,x-FX*w/FQ,y-FY*k,w,FQ*k)});
+  const set=jets.map(([x,y],i)=>{const k=burn*(calm?1:.88+Math.random()*.24),w=FQ*(.7+.3*k);return[flames[calm?i%6:Math.random()*6|0],k,x-FX*w/FQ,y-FY*k,w,FQ*k]});
+  const put=(g,over)=>{g.globalCompositeOperation='lighter';for(const[v,k,...at]of set){g.globalAlpha=Math.min(1,k);g.drawImage(over?v.over:v,...at)}};
+  if(tone){ // hand them to the last pass on their own sheet: up to white in the top half, the rest below
+    const u=CARW/PZ*CAMD*U/360,X=W/2-270*u,Y=base+30*U/CAMH-182*u,w=Math.ceil(540*u*px),h=Math.ceil(300*u*px),g=fg;
+    if(fireC.width!==w||fireC.height!==h*2){fireC.width=w;fireC.height=h*2}
+    g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.clearRect(0,0,w,h*2);
+    for(const over of[0,1]){g.save();g.beginPath();g.rect(0,h*over,w,h);g.clip();g.setTransform(jetAt.a,jetAt.b,jetAt.c,jetAt.d,jetAt.e-X*px,jetAt.f-Y*px+h*over);put(g,over);g.restore()}
+    fireBox=[X,Y,w/px,h/px];return;
+  }
+  c.save();c.setTransform(jetAt);put(c,0);
   c.restore();
 }
 function hero(dt){
@@ -1310,7 +1372,7 @@ function tune(dt){
   if(busy&&live){fN=fT=0;return} // a capable device: loading hiccups say nothing about its speed
   fT+=dt;if(++fN<75&&(fT<1.6||fN<8))return;const avg=fT/fN;fN=fT=0;
   if(prev&&avg>prev*.93&&avg<1/27){qual=Math.min(1,qual/.8);if(qual===1&&avg<1/27)rays=9;tuned=true;size();return}
-  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else{if(avg>1/45){road=smear=null;live=false;slab=16}tuned=qual<1}
+  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else{if(avg>1/45){road=smear=tone=null;live=false;slab=16}tuned=qual<1}
 }
 const DT=1/60;let last=0,acc=0;
 function frame(t){
@@ -1322,6 +1384,7 @@ function frame(t){
   requestAnimationFrame(frame);
 }
 function boot(d){
+  tone=openTone();
   size();mute(muted);
   try{const l=localStorage.getItem('corniche-lvl');if(l&&$('lvl'+l))$('lvl'+l).checked=true}catch{}
   if(d?.S?.mode==='race'&&!d.S.over){S=d.S;show();draw(0);hud(0);pause(true)}else menu();
@@ -1336,7 +1399,7 @@ function boot(d){
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,start,draw,LEN,MAX}; // for automated checks
+window.racing={get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,start,draw,LEN,MAX}; // for automated checks
 }
 </script>
 </body>
