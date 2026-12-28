@@ -525,6 +525,7 @@ function buildCar(){
   const tri=parts.reduce((t,p)=>t+p.n/3*(p.node==='body'?1:4),0);
   return{data:new Float32Array(out),idx:new Uint32Array(idx),parts,tri};
 }
+const COAT=.32; // how mirror-like the clear coat is seen straight on; real lacquer is .04, this is showroom polish
 let garage=null, live=true, coarse=false; // the renderer once ready; live: draw the player's car in 3D each frame; coarse: fewer rival angles
 function openGarage(){
   const CW=640,CH=420,cv=document.createElement('canvas');cv.width=CW;cv.height=CH;
@@ -538,8 +539,9 @@ void main(){O=a;vec3 p=R*a+T-vec3(0.,0.,${AXLE[0]});vec3 n=R*b;float s=sin(view.
   const CUT=`if(cut>.5&&abs(O.x)>.55&&min(length(O.zy-vec2(${AXLE[0]},${WR})),length(O.zy-vec2(${AXLE[1]},${WR})))<.402)discard;`;
   const FD=`precision highp float;varying vec3 P,N,O;varying float w;uniform float cut;
 void main(){${CUT}float d=clamp((w-5.)/10.,0.,.9999)*255.;gl_FragColor=vec4(floor(d)/255.,fract(d),0.,1.);}`;
+  const fl2=v=>v.toFixed(4);
   const FS=`precision highp float;varying vec3 P,N,O;varying float w;
-uniform float cut,brake,px;uniform int m;uniform vec3 tint,L,eye;uniform sampler2D depth;
+uniform float cut,brake,px;uniform int m;uniform vec3 tint,L,eye,verge;uniform vec2 place;uniform sampler2D depth;
 float at(vec2 q){vec4 t=texture2D(depth,q);return t.a<.5?99.:5.+10.*(t.r*255.+t.g)/255.;}
 float hash(vec2 p){return fract(52.98*fract(dot(p,vec2(.0671,.00584))));}
 // SSAO from the car's own depth: how much nearby surface stands in front of this point
@@ -548,10 +550,26 @@ float ao(){float o=0.,k=hash(gl_FragCoord.xy)*6.28;
     float d=w-at(q/vec2(${CW}.,${CH}.));o+=smoothstep(.012,.12,d)*(1.-smoothstep(.45,1.3,d));}
   float low=1.-smoothstep(.0,.42,P.y); // the road blocks light from below
   return clamp(1.-o/11.*1.15,.12,1.)*(1.-.45*low);}
-// Evening sky and road around the car, for reflections
-vec3 env(vec3 r){float s=max(dot(normalize(r.xz+1e-4),normalize(L.xz)),0.);
-  vec3 h=mix(vec3(.72,.7,.68),vec3(1.05,.68,.36),s),z=vec3(.3,.52,.64),k=mix(h,z,smoothstep(0.,.6,r.y));
-  return mix(vec3(.23,.21,.22)*(1.+r.y*.4),k,smoothstep(-.03,.05,r.y));}
+// What a reflected ray sees. Up: the evening sky, its hills and the sun. Down: the road it would land on, markings and all.
+vec3 env(vec3 p,vec3 r){
+  vec2 az=normalize(r.xz+1e-4);float s=max(dot(az,normalize(L.xz)),0.),e=r.y;
+  if(e<0.){
+    float t=p.y/max(-e,.02);vec2 q=p.xz+r.xz*t+vec2(place.x,place.y);float x=abs(q.x)/${fl2(ROAD/270)},b=.004+t*.004,odd=smoothstep(-.12,.12,-sin(q.y*${fl2(Math.PI*2*270/(SEG*8))}));
+    vec3 g=mix(vec3(.13,.13,.16),vec3(.3,.24,.2),s);
+    float paint=(1.-smoothstep(.014,.014+b,abs(x-.32)))*odd+1.-smoothstep(.012,.012+b,abs(x-.93));
+    g=mix(g,vec3(.98,.92,.8),min(paint,1.)*.85);
+    g=mix(g,mix(vec3(1.,.95,.85),vec3(.88,.2,.13),odd),smoothstep(1.-b,1.+b,x));
+    g=mix(g,verge*.55,smoothstep(1.1-b,1.1+b,x));
+    g*=mix(.3,1.,smoothstep(.0,1.6,t)); // the car shades the road right beside it
+    return mix(g,mix(vec3(.34,.3,.32),vec3(.7,.48,.3),s),smoothstep(12.,60.,t)*.8);
+  }
+  float up=clamp(e,0.,1.);
+  vec3 low=mix(vec3(1.35,1.2,1.08),vec3(1.5,1.02,.55),s),k=mix(low,vec3(.6,.8,.9),smoothstep(0.,.45,up));k=mix(k,vec3(.22,.42,.58),smoothstep(.35,1.,up));
+  float a=atan(az.x,az.y),cl=smoothstep(.25,.8,sin(a*3.+1.)*.6+sin(a*7.+up*9.)*.4)*smoothstep(.08,.2,up)*(1.-smoothstep(.35,.6,up));
+  k=mix(k,vec3(1.,.93,.86),cl*.6);
+  k=mix(vec3(.3,.26,.27),k,smoothstep(-.01,.01,up-.03-.014*sin(a*4.+.7)-.008*sin(a*11.)));
+  float sun=dot(r,L);return k+vec3(1.3,1.05,.65)*(smoothstep(.9955,.9985,sun)*1.6+pow(max(sun,0.),60.)*.45);
+}
 void main(){${CUT}
   vec3 V=normalize(eye-P),n=normalize(N);if(dot(n,V)<0.)n=-n;
   vec3 r=reflect(-V,n),H=normalize(L+V);float nl=max(dot(n,L),0.),nv=max(dot(n,V),0.),nh=max(dot(n,H),0.),A=m==1?1.:ao();
@@ -572,13 +590,23 @@ void main(){${CUT}
   else if(m==9){base=vec3(.34,.33,.33);f0=.4;spec=60.;}
   else if(m==10){base=O.y>.86&&O.z<1.86&&abs(O.x+.3)<.03?vec3(.9,.2,.12):vec3(.9,.88,.84);}
   else{base=O.y<.45&&abs(O.x)>.45&&O.z<0.?vec3(.85,.82,.78):vec3(.85,.62,.1);}
-  float F=f0+(1.-f0)*pow(1.-nv,5.);
-  vec3 c=base*(amb*A+sun*nl*mix(.5,1.,A))*(1.-F*gloss*.5)+env(r)*F*gloss*mix(.35,1.,A)+sun*pow(nh,spec)*gloss*(m==0||m==1||m==3?.9:.25)*A+add;
+  float F=f0+(1.-f0)*pow(1.-nv,5.),open=mix(.3,1.,A);vec3 see=env(P,r),c;
+  if(m==0){
+    // Two layers. Paint: matt colour with a little metallic flake. Over it a smooth clear coat, which takes its share
+    // of the light first (more at a glancing angle) and mirrors the surroundings; only the rest reaches the paint.
+    float flake=.92+.16*hash(floor(O.xy*260.)+floor(O.z*260.)),face=pow(nv,1.5);
+    vec3 under=base*(amb*A+sun*nl*mix(.5,1.,A))*flake*(.86+.2*face);
+    float coat=(${fl2(COAT)}+${fl2(1-COAT)}*pow(1.-nv,5.))*gloss;
+    // The coat is slightly crowned where the tail is flat, so the horizon runs across it
+    vec3 q=normalize(n+vec3(O.x*.22,(O.y-.41)*1.15,0.)*smoothstep(.75,.98,-n.z)),rr=reflect(-V,q);see=env(P,rr);
+    c=under*under*.28/(dot(under,vec3(.34))+.12)+under*.62; // lacquer deepens the colour below it
+    c=c*(1.-coat*.6)+see*coat*mix(.6,1.,A)+sun*(pow(max(dot(q,H),0.),700.)*2.5+pow(max(dot(q,H),0.),45.)*.3)*gloss*A;
+  }else c=base*(amb*A+sun*nl*mix(.5,1.,A))*(1.-F*gloss*.5)+see*F*gloss*open+sun*pow(nh,spec)*gloss*(m==1||m==3?.9:.25)*A+add;
   if(m==1)alpha=clamp(alpha+F,0.,.95);
   gl_FragColor=vec4(min(c,1.)*alpha,alpha);}`;
   const prog=(fs)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(p,o)}
     gl.bindAttribLocation(p,0,'a');gl.bindAttribLocation(p,1,'b');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return null;
-    const u={};for(const k of['R','T','view','fit','cut','brake','px','m','tint','L','eye','depth'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
+    const u={};for(const k of['R','T','view','fit','cut','brake','px','m','tint','L','eye','depth','place','verge'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
   const deep=prog(FD),lit=prog(FS);if(!deep||!lit)return null;
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,car.data,gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,car.idx,gl.STATIC_DRAW);
@@ -592,7 +620,7 @@ void main(){${CUT}
   const mul=(a,b)=>{const o=[];for(let j=0;j<3;j++)for(let i=0;i<3;i++)o.push(a[i]*b[j*3]+a[i+3]*b[j*3+1]+a[i+6]*b[j*3+2]);return o};
   const sT=Math.sin(TILT),cT=Math.cos(TILT);
   // k: canvas pixels per unit; the ground under the rear axle lands on (cx, by)
-  const render=({yaw=0,roll=0,dive=0,lift=0,steer=0,spin=0,brake=0,tint,k,cx,by})=>{
+  const render=({yaw=0,roll=0,dive=0,lift=0,steer=0,spin=0,brake=0,tint,k,cx,by,place=[0,0],verge=[.9,.74,.5]})=>{
     if(gl.isContextLost())return null;
     const body=mul(rz(roll),rx(dive)),nodes=[];
     for(const[a,z]of AXLE.entries())for(const s of[-1,1])nodes.push([mul(ry((a?steer:0)+(s<0?Math.PI:0)),rx(s<0?-spin:spin)),[s*.835,WR,z],mul(ry((a?steer:0)+(s<0?Math.PI:0)),rx(0))]);
@@ -600,7 +628,7 @@ void main(){${CUT}
     for(const[g,f]of[[deep,fb],[lit,null]]){
       gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.viewport(0,0,CW,CH);gl.clearColor(0,0,0,0);gl.disable(gl.BLEND);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(g.p);
       const u=g.u;gl.uniform3f(u.view,yaw,sT,cT);gl.uniform4f(u.fit,k*D*2/CW,k*D*2/CH,cx*2/CW-1,1-by*2/CH);
-      if(g===lit){gl.uniform1f(u.brake,brake);gl.uniform1f(u.px,k);gl.uniform3fv(u.tint,tint);gl.uniform3fv(u.L,Lw);gl.uniform3f(u.eye,0,sT*D,-cT*D);gl.uniform1i(u.depth,0)}
+      if(g===lit){gl.uniform1f(u.brake,brake);gl.uniform1f(u.px,k);gl.uniform3fv(u.tint,tint);gl.uniform3fv(u.L,Lw);gl.uniform3f(u.eye,0,sT*D,-cT*D);gl.uniform1i(u.depth,0);gl.uniform2fv(u.place,place);gl.uniform3fv(u.verge,verge)}
       for(const p of car.parts){
         if(p.mat===M.glass){if(g===deep)continue;gl.enable(gl.BLEND);gl.depthMask(false)}
         gl.uniform1f(u.cut,p.cut?1:0);if(g===lit)gl.uniform1i(u.m,p.mat);
@@ -624,7 +652,7 @@ function photograph(id,i){
   const k=104,by=300,yaw=(i-(YAWS-1)/2)*YAW,cx=320;
   let lo=1e9,hi=-1e9,up=1e9;for(const x of[-1.02,1.02])for(const z of[-.1,4.45])for(const y of[0,1.2]){const[a,b]=garage.spot(x,y,z,yaw,k,cx,by);lo=Math.min(lo,a);hi=Math.max(hi,a);up=Math.min(up,b)}
   lo=Math.floor(lo-4);up=Math.floor(up-4);const w=Math.ceil(hi+4)-lo,h=by+16-up,src=garage.render({yaw,tint:rgb(COL[id]),k,cx,by,spin:id});
-  return src&&{img:make(w,h,g=>{g.drawImage(src,lo,up,w,h,0,0,w,h);age(g,w,h,30+id,.7,.45)}),w:w/k,off:(w/2+lo-cx)/k,foot:16/k};
+  return src&&{img:make(w,h,g=>{g.drawImage(src,lo,up,w,h,0,0,w,h);age(g,w,h,30+id,.7,.2)}),w:w/k,off:(w/2+lo-cx)/k,foot:16/k};
 }
 function album(id,done){ // one angle at a time, so the game keeps running meanwhile
   const set=[],want=coarse?[4,2,6]:[4,3,5,2,6,1,7,0,8];let n=0;
@@ -881,10 +909,10 @@ function hero3d(p,pct,dt){
   const yaw=p.turn*pct*.17,q=garage.CW/360,step=Math.min(1,dt*7),acc=dt?clamp((p.v-pose.v)/dt/MAX,-1,1):0;pose.v=p.v;
   pose.roll+=(p.turn*pct*.05-pose.roll)*step;pose.dive+=(-acc*.03-pose.dive)*step;pose.stop+=((p.brake?1:0)-pose.stop)*Math.min(1,dt*18);pose.spin=mod(pose.spin+p.v*dt/(WR*270),Math.PI*2);
   const spot=(x,y,z)=>garage.spot(x,y,z,yaw,PXU,180,218);
-  if(live){const src=garage.render({yaw,roll:pose.roll,dive:pose.dive,lift:calm?0:Math.sin(p.d*.011)*.006*pct,steer:p.turn*.32,spin:pose.spin,brake:pose.stop,tint:rgb(COL[0]),k:PXU*q,cx:180*q,by:218*q});
+  if(live){const src=garage.render({yaw,roll:pose.roll,dive:pose.dive,lift:calm?0:Math.sin(p.d*.011)*.006*pct,steer:p.turn*.32,spin:pose.spin,brake:pose.stop,tint:rgb(COL[0]),place:[p.x*ROAD/270,mod(p.d,SEG*8)/270],verge:rgb(GROUND[at(p.d).zone][0]),k:PXU*q,cx:180*q,by:218*q});
     if(!src)return false;hg.drawImage(src,0,0,360,garage.CH/q)}
   else{const set=fleet[0];if(!set)return false;const i=clamp(Math.round(yaw/YAW),-1,1)+(YAWS-1)/2,f=set[i],w=f.w*PXU,h=w*f.img.height/f.img.width;hg.drawImage(f.img,180+f.off*PXU-w/2,218+f.foot*PXU-h,w,h)}
-  age(hg,360,300,30,.7,.4);
+  age(hg,360,300,30,.7,.16); // a light touch, or it dulls the clear coat
   if(pose.stop>.05)for(const x of[-.63,-.4,.4,.63]){const[X,Y]=spot(x,.615,-.05),g=hg.createRadialGradient(X,Y,2,X,Y,30);g.addColorStop(0,`rgba(255,90,40,${pose.stop*.75})`);g.addColorStop(1,'rgba(255,40,20,0)');hg.fillStyle=g;hg.fillRect(X-30,Y-30,60,60)}
   if(p.boost)for(const s of[-1,1]){const[X,Y]=spot(s*.42,.295,-.08),l=12+Math.random()*16;oval(hg,'#2fd0ff80',X,Y+l*.35,19,l);oval(hg,'#d8f6ff',X,Y+l*.1,9,l*.5)}
   return true;
@@ -1064,11 +1092,12 @@ for(const id of['pL','pR','pN','pB']){const e=$(id);
 
 /* ---------- Loop ---------- */
 // On a slow device draw fewer pixels; if that does not help (a 30 Hz screen, say), go back to full sharpness.
-let fN=0,fT=0,prev=0,tuned=false;
+let fN=0,fT=0,prev=0,tuned=false,busy=true; // busy: still building models in the background
 function tune(dt){
   if(tuned||paused||!dt)return;
+  if(busy&&live){fN=fT=0;return} // a capable device: loading hiccups say nothing about its speed
   fT+=dt;if(++fN<75&&(fT<1.6||fN<8))return;const avg=fT/fN;fN=fT=0;
-  if(prev&&avg>prev*.93){qual=Math.min(1,qual/.8);if(qual===1&&avg<1/27)rays=9;tuned=true;size();return}
+  if(prev&&avg>prev*.93&&avg<1/27){qual=Math.min(1,qual/.8);if(qual===1&&avg<1/27)rays=9;tuned=true;size();return}
   if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else{if(avg>1/45){road=null;live=false}tuned=qual<1}
 }
 const DT=1/60;let last=0,acc=0;
@@ -1090,7 +1119,7 @@ function boot(d){
   for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
   jobs.push(()=>{road=asphalt()});
   for(let i=0;i<12;i++)jobs.push(go=>{album(i,go);return true});
-  (function next(){const j=jobs.shift();if(j)setTimeout(()=>{if(j(next)!==true)next()},20)})();
+  (function next(){const j=jobs.shift();busy=!!j;if(j)setTimeout(()=>{if(j(next)!==true)next()},20)})();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));

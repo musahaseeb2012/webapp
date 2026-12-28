@@ -68,3 +68,4 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 - Ambient occlusion is worked out once at load, from a depth map of each sprite (`AO` in `racing.html` sets the strength).
 - One sun, 9 degrees up (`SUN_UP` in `racing.html`), drives the sky, road light, puddle reflections and the long soft shadows.
 - The cars are a 3D mesh built at load (`buildCar`). The player's car is drawn live; rivals, and the player's car on slow devices, use stills rendered from the same mesh.
+- The paint has a clear coat that mirrors the sky, sun and road markings (`COAT` in `racing.html` sets how glossy).
