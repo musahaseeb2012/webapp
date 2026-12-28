@@ -19,8 +19,7 @@ h1,h2,.num{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:40
 
 #hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 2px 0 #07343fb0}
 #hud .num{font-variant-numeric:tabular-nums}
-#place,#clock,#dash{background:#07343fa6;border-radius:12px;padding:8px 14px}
-#kmh{margin-right:.12em}
+#place,#clock{background:#07343fa6;border-radius:12px;padding:8px 14px}
 #place{position:absolute;left:var(--l);top:var(--t)}
 #place .num{font-size:clamp(44px,8vw,76px)}#place small{font-size:.45em}
 #clock{position:absolute;right:var(--r);top:calc(var(--t) + 54px);text-align:right}
@@ -30,14 +29,12 @@ h1,h2,.num{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:40
 #strip{position:absolute;left:30%;right:30%;top:calc(var(--t) + 62px);height:4px;border-radius:2px;background:#ffffffb0}
 #strip i{position:absolute;top:-4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:2px solid #fff}
 #strip i:last-child{top:-8px;width:20px;height:20px;margin-left:-10px;border-width:3px}
-#dash{position:absolute;right:var(--r);bottom:var(--b);width:clamp(196px,25vw,270px);text-align:right}
-#dash .num{font-size:clamp(44px,8vw,80px)}
-#cog{position:absolute;left:14px;top:10px;text-align:left;line-height:1}#cog small{display:block;font-size:14px;margin-bottom:4px}
-#dash #gear{font-size:clamp(30px,4.6vw,46px);color:var(--sun)}
-.touch #cog{top:8px}.touch #cog small{display:none}.touch #dash #gear{font-size:34px}
-#rev{height:12px;margin-top:6px;background:#07343fa0;-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(10% - 3px),#0000 0 10%);mask:repeating-linear-gradient(90deg,#000 0 calc(10% - 3px),#0000 0 10%)}
-#rev i{display:block;height:100%;background:#fff;transform-origin:left}
-#dash.up #rev i{background:#ff5a45}#dash.up #gear{color:#ff8a78}
+#dash{position:absolute;right:var(--r);bottom:var(--b);width:clamp(236px,28vw,372px)}
+#dials{display:flex;gap:6px}#dials svg{flex:1;width:0;display:block;filter:drop-shadow(0 3px 5px #07343f80)}
+#dials text{font-family:"Saira Semi Condensed","Arial Narrow",sans-serif;font-weight:700;font-size:20px;fill:#fff7e8;text-anchor:middle;text-shadow:none}
+#dials .unit{font-size:13px;font-weight:500;fill:#fff7e8b0}#dials .big{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:400;font-size:44px}
+#dials #kmh{font-size:37px}#dash.up #dials #gear{fill:#ff6a55}.touch #dials .unit{display:none}#dials #gear{fill:var(--sun);font-size:50px}#dials .led{fill:#3a1512}#dash.up .led{fill:#ff3b28;filter:drop-shadow(0 0 7px #ff3b28)}
+#nos{display:flex;align-items:center;gap:8px;font-size:15px;line-height:1;margin-top:6px}#nos #tank{flex:1;margin:0}
 #tank{height:14px;background:#07343fa0;border-radius:7px;overflow:hidden;margin-top:4px}
 #tank i{display:block;height:100%;background:var(--sun);transform-origin:left;border-radius:7px}
 #msg{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:clamp(34px,7vw,64px)}
@@ -45,7 +42,7 @@ h1,h2,.num{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:40
 #lights i{width:clamp(34px,6vw,54px);aspect-ratio:1;border-radius:50%;background:#1c4b56}
 #lights i.on{background:#ff3b28;box-shadow:0 0 22px #ff3b28}#lights.go i{background:#7dff9a;box-shadow:0 0 22px #7dff9a}
 
-.touch #dash{right:calc(var(--r) + 96px)}.touch #dash .num{font-size:36px}
+.touch #dash{bottom:auto;top:calc(var(--t) + 160px);width:min(250px,calc(100vw - 186px))}
 #pads{position:absolute;inset:auto var(--r) var(--b) var(--l);display:none;justify-content:space-between;align-items:end}
 .touch #pads{display:flex}
 #pads div{display:flex;gap:10px;align-items:end}
@@ -81,14 +78,13 @@ li{display:grid;grid-template-columns:30px 18px 1fr auto;gap:8px;align-items:cen
 li i{width:14px;height:14px;border-radius:4px;box-shadow:0 0 0 1px #07343f60}
 li.me{background:var(--red);color:#fff;font-weight:700}li.me i{background:#fff!important}
 @media(max-width:350px){#pads div{gap:6px}#pads button{width:68px}#pads #stick button{width:58px}.row span{padding:0 11px}}
-.touch.manual #dash{right:calc(var(--r) + 170px)}
-@media(max-width:600px){#lights{left:var(--l);top:calc(var(--t) + 160px);transform:none;gap:10px;padding:12px}#strip{left:16px;right:16px;top:calc(var(--t) + 138px)}.touch #dash,.touch.manual #dash{right:var(--r);bottom:auto;top:calc(var(--t) + 160px);width:160px}}
+@media(max-width:600px){#lights{left:var(--l);top:calc(var(--t) + 160px);transform:none;gap:10px;padding:12px}#strip{left:16px;right:16px;top:calc(var(--t) + 138px)}}
 @media(max-height:460px){
   #menu h1{font-size:44px;margin-top:0}#menu p{margin-bottom:8px}#menu>div{padding:12px 16px}#menu .keys{margin-top:8px}
   .card{align-items:start}.card>div{width:min(640px,100%);padding:16px}ol{columns:2}
-  .touch #dash{right:calc(var(--r) + 96px);bottom:var(--b);top:auto;width:156px}.touch.manual #dash{right:auto;left:var(--l);bottom:auto;top:calc(var(--t) + 100px)}}
+  .touch #dash{right:auto;left:var(--l);top:calc(var(--t) + 100px);width:200px}}
 /* Same noise on every panel, button and bar; the script fills in the images */
-button,#menu>div,.card>div,.row span,#place,#clock,#dash,#tank,#tank i,#lights,#lights i,#menu h1,li.me{background-image:var(--grain,none),var(--pa,none),var(--pb,none)!important;background-size:512px,610px,377px!important}
+button,#menu>div,.card>div,.row span,#place,#clock,#tank,#tank i,#lights,#lights i,#menu h1,li.me{background-image:var(--grain,none),var(--pa,none),var(--pb,none)!important;background-size:512px,610px,377px!important}
 #menu h1{background-color:var(--paper);color:transparent;-webkit-background-clip:text;background-clip:text;text-shadow:none;filter:drop-shadow(0 .05em 0 var(--red)) drop-shadow(0 .045em 0 var(--ink));padding:0 .12em .04em}
 </style>
 </head>
@@ -102,7 +98,7 @@ button,#menu>div,.card>div,.row span,#place,#clock,#dash,#tank,#tank i,#lights,#
   <div id="clock"><div class="num" id="time">0:00.0</div><div id="best"></div></div>
   <div id="lights" hidden><i></i><i></i><i></i></div>
   <div id="msg" class="num" role="status"></div>
-  <div id="dash"><div id="cog"><small>Gear</small><span class="num" id="gear">1</span></div><div><span class="num" id="kmh">0</span> km/h</div><div id="rev"><i></i></div><div id="tank"><i></i></div><div>Nitro</div></div>
+  <div id="dash"><div id="dials"></div><div id="nos">Nitro<div id="tank"><i></i></div></div></div>
   <div id="pads">
     <div><button id="pL" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M17 3v18L4 12z"/></svg></button><button id="pR" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M7 3v18l13-9z"/></svg></button></div>
     <div class="right"><div id="stick"><button id="pU" aria-label="Gear up">Gear<br>up</button><button id="pD" aria-label="Gear down">Gear<br>down</button></div>
@@ -694,8 +690,8 @@ function newRace(lvl,mode,manual=false){
   for(let i=1;i<12;i++){const g=slot(i-1),r=(i*5)%11; // shuffle pace through the grid a little
     cars.push({id:i,x:g.x,tx:g.x,d:g.d,v:0,pace:LEVEL[lvl].base+LEVEL[lvl].step*(11-i*.75-r*.25),fin:0,turn:0,wait:0})}
   const g=slot(11);
-  S={mode,lvl,manual,t:0,cd:3.6,p:{x:g.x,d:g.d,v:0,turn:0,nitro:.5,gear:0,cut:0,hot:0,low:0,fin:0,brake:false,boost:false,draft:false},cars,took:{},laps:[],lap0:0,place:12,shake:0,over:0,bg:0};
-  if(mode==='demo'){S.cd=0;S.p.d=3000;S.p.v=MAX*.6;S.p.gear=2;S.p.x=0;cars.forEach((k,i)=>{k.d=4800+i*2600;k.v=MAX*.5})}
+  S={mode,lvl,manual,t:0,cd:3.6,p:{x:g.x,d:g.d,v:0,turn:0,nitro:.5,gear:0,rpm:1000,way:1,gas:false,limit:false,cut:0,hot:0,low:0,fin:0,brake:false,boost:false,draft:false},cars,took:{},laps:[],lap0:0,place:12,shake:0,over:0,bg:0};
+  if(mode==='demo'){S.cd=0;S.p.d=3000;S.p.v=MAX*.6;S.p.gear=3;S.p.x=0;cars.forEach((k,i)=>{k.d=4800+i*2600;k.v=MAX*.5})}
 }
 const keys={}; let msgT=0;
 const say=(m,t=1.3)=>{$('msg').textContent=m;msgT=t};
@@ -713,9 +709,16 @@ function input(){
 /* ---------- Gearbox ----------
    Each gear has a top speed. Pull is strongest from the middle of the rev range up; too low and the engine labours,
    at the red line it stops pulling. The automatic keeps to an even, slightly gentler pull. */
-const GEARS=[.27,.46,.66,.86,1.25], PULL=[1.35,1.28,1.2,1.15,1.1], CUT=.13; // top speed of each gear (1 is 260 km/h); how hard each pulls; seconds without power per shift
+const REDLINE=8500, IDLE=1000, GEARS=[.25,.42,.59,.77,.97,1.25], PULL=[1.38,1.31,1.24,1.18,1.13,1.1], TOP=GEARS.length-1, CUT=.13; // top speed of each gear (1 is 260 km/h); how hard each pulls; seconds without power per shift
 const revs=p=>p.v/MAX/GEARS[p.gear];
-function engage(g){const p=S.p;p.gear=g;p.cut=CUT;p.hot=0;clunk()}
+function engage(g){const p=S.p;p.way=g>p.gear?1:-1;p.gear=g;p.cut=CUT;p.hot=0;clunk(p.way)}
+function spin(dt,gas,own){ // engine speed: tied to the wheels, except at idle, on the clutch in first, and during a shift
+  const p=S.p,on=own&&gas&&p.gear<TOP&&revs(p)>.985;
+  let t=Math.max(revs(p)*REDLINE,p.gear||!gas?IDLE:4200);
+  if(p.cut&&p.way<0)t=Math.min(REDLINE,t*1.1); // the blip that matches revs on the way down
+  if(on)t=REDLINE-500*(S.t*13%1); // bouncing off the limiter
+  p.rpm+=(t-p.rpm)*(1-Math.exp(-dt*(p.cut?26:on?60:16)));p.gas=gas&&!p.cut;p.limit=on;
+}
 function shift(way){ // the player's own shift, up 1 or down -1
   const p=S.p,g=p.gear+way;
   if(!S.manual||S.mode!=='race'||S.cd>0||p.fin||S.over||g<0||g>=GEARS.length)return;
@@ -725,12 +728,12 @@ function shift(way){ // the player's own shift, up 1 or down -1
 function gearbox(dt,auto){ // returns how hard the engine pulls
   const p=S.p;p.cut=Math.max(0,p.cut-dt);
   if(auto){
-    if(p.gear<4&&revs(p)>.94)engage(p.gear+1);
+    if(p.gear<TOP&&revs(p)>.94)engage(p.gear+1);
     else if(p.gear&&p.v<MAX*GEARS[p.gear-1]*.74)engage(p.gear-1);
     return 1;
   }
   const v=revs(p);
-  p.hot=v>.97&&p.gear<4?p.hot+dt:0;
+  p.hot=v>.97&&p.gear<TOP?p.hot+dt:0;
   if(p.hot>1.2){p.hot=-3;say(document.body.classList.contains('touch')?'Gear up':'Press E to shift up',1.2)}
   p.low=p.gear&&v<.3?p.low+dt:0;
   if(p.low>.7){p.low=-3;say(document.body.classList.contains('touch')?'Gear down':'Press Q to shift down',1.2)}
@@ -740,6 +743,7 @@ function gearbox(dt,auto){ // returns how hard the engine pulls
 function step(dt,forced){
   const p=S.p;
   if(S.cd>0){
+    const w=S.p,g=(forced||input()).gas;w.gas=!!g;w.rpm+=((g?5600:IDLE)-w.rpm)*(1-Math.exp(-dt*(g?7:3.5))); // revving on the grid
     const a=Math.ceil(S.cd);S.cd-=dt;const b=Math.ceil(S.cd);
     if(a!==b&&b>0)beep(330,.16);
     if(S.cd<=0){beep(660,.5);say('Go!',1)}
@@ -764,7 +768,7 @@ function step(dt,forced){
   else if(k.gas&&p.v<top)p.v=Math.min(top,p.v+MAX*dt*pull*(p.boost?.55:.34*(1.15-pct*.85)));
   else p.v-=MAX*(p.v>top&&k.gas?.12:.2)*dt;
   if(off&&p.v>MAX*.32)p.v-=MAX*.85*dt;
-  p.v=clamp(p.v,0,MAX*1.25); p.x=clamp(p.x,-2.1,s.zone==='s'?1.28:2.1);
+  p.v=clamp(p.v,0,MAX*1.25); spin(dt,!!k.gas&&!k.brake,own); p.x=clamp(p.x,-2.1,s.zone==='s'?1.28:2.1);
   const before=p.d; p.d+=p.v*dt;
   S.bg+=s.curve*pct*dt*.02; S.shake=Math.max(0,S.shake-dt*2.5);
   // Roadside objects and canisters in every segment crossed this step
@@ -1326,41 +1330,79 @@ const inShade=new Map(); // eased, so cars dim smoothly instead of flickering be
 const easeShade=(r,z,dt)=>{const now=inShade.get(r.id||0)||0,v=now+(shadeOn(r.x*ROAD,z)-now)*Math.min(1,dt*5);inShade.set(r.id||0,v);return v};
 
 /* ---------- Sound ---------- */
-let ac,eng,engG,lp,windG,hiss,out,muted=false;
+/* A flat-plane V8, built from how the real thing works. All eight cylinders fire once in two turns, so the note is
+   rpm/120*8 (567 Hz at the red line), with overtones above it and a little unevenness between cylinders below it.
+   Up a gear: ignition off for a tenth of a second, revs drop, unburnt fuel cracks in the exhaust, power slams back.
+   Down a gear: a stab of throttle lifts the revs to meet the lower gear. Foot off at high revs: crackles. */
+function engineSound(ac,out,noise){
+  const N=72,re=new Float32Array(N),im=new Float32Array(N);
+  for(let n=1;n<N;n++){const a=n%8===0?1/(n/8)**.85:n%4===0?.32/(n/8)**.7:.035;const q=n*n*2.4;re[n]=a*Math.cos(q);im[n]=a*Math.sin(q)}
+  const wave=ac.createPeriodicWave(re,im),G=v=>{const g=ac.createGain();g.gain.value=v;return g},F=(type,f,q)=>{const b=ac.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;return b};
+  const drive=G(1.6),grit=ac.createWaveShaper(),tone=F('lowpass',800,.8),pipe=F('peaking',320,.9),body=G(0),shut=G(1),lim=G(1),osc=[[1,1],[1.006,.18]].map(([m,v])=>{const o=ac.createOscillator(),g=G(v);o.setPeriodicWave(wave);o.connect(g).connect(drive);o.start();return[o,m]});
+  pipe.gain.value=5;grit.curve=Float32Array.from({length:513},(_,i)=>Math.tanh((i/256-1)*2.2));
+  drive.connect(grit).connect(pipe).connect(tone).connect(body).connect(shut).connect(lim).connect(out);
+  const air=ac.createBufferSource(),af=F('bandpass',1800,.7),ag=G(0);air.buffer=noise;air.loop=true;air.connect(af).connect(ag).connect(shut);air.start(); // intake roar
+  let was=false;
+  const pop=(t,v)=>{
+    const s=ac.createBufferSource(),f=F('bandpass',700+Math.random()*900,.6),g=G(0),o=ac.createOscillator(),h=G(0),e=.05+Math.random()*.03;s.buffer=noise;
+    g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+e);s.connect(f).connect(g).connect(out);s.start(t,Math.random());s.stop(t+e);
+    o.frequency.setValueAtTime(190,t);o.frequency.exponentialRampToValueAtTime(60,t+.08);h.gain.setValueAtTime(v*.5,t);h.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(h).connect(out);o.start(t);o.stop(t+.1)};
+  const to=(p,v,t,k)=>p.setTargetAtTime(v,t,k);
+  return{
+    set(t,rpm,gas,limit,boost,on){
+      const r=rpm/REDLINE;for(const[o,m]of osc)to(o.frequency,rpm/120*m,t,.012);
+      to(tone.frequency,350+r*(gas?4200:1500)+(boost?1200:0),t,.04);
+      to(body.gain,on?(.06+.13*r)*(gas?1:.5):0,t,.035);to(ag.gain,on&&gas?.05*r*r:0,t,.04);af.frequency.setTargetAtTime(900+1800*r,t,.05);
+      to(lim.gain,limit&&t*13%1<.4?.3:1,t,.006);
+      if(was&&!gas&&on&&rpm>4500&&t>this.quiet)for(let i=2+Math.random()*4|0;i-->0;)pop(t+.06+Math.random()*.55,.05+Math.random()*.12);
+      was=gas},
+    quiet:0,
+    shift(t,way,rpm){
+      const g=shut.gain;g.cancelScheduledValues(t);this.quiet=t+.3;
+      if(way>0){to(g,.2,t,.008);to(g,1.2,t+.1,.01);to(g,1,t+.19,.05);if(rpm>4000){pop(t+.03,.15+.4*rpm/REDLINE);pop(t+.065+Math.random()*.02,.1+.2*rpm/REDLINE)}}
+      else{to(g,.35,t,.008);to(g,1.3,t+.035,.015);to(g,1,t+.17,.04);if(rpm>4000&&Math.random()<.6)pop(t+.2,.1)}
+    }};
+}
+let ac,motor,windG,hiss,out,muted=false;
 try{muted=localStorage.getItem('corniche-mute')==='1'}catch{}
 function audio(){
   if(ac){ac.resume();return}
   try{
     ac=new(window.AudioContext||window.webkitAudioContext)();out=ac.createGain();out.gain.value=muted?0:.5;out.connect(ac.destination);
-    lp=ac.createBiquadFilter();lp.type='lowpass';engG=ac.createGain();engG.gain.value=0;lp.connect(engG).connect(out);
-    eng=[1,1.5,.5].map((m,i)=>{const o=ac.createOscillator();o.type=i===2?'square':'sawtooth';o.start();o.connect(lp);return[o,m]});
     const buf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    hiss=buf;const n=ac.createBufferSource();n.buffer=buf;n.loop=true;const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=900;windG=ac.createGain();windG.gain.value=0;n.connect(f).connect(windG).connect(out);n.start();
+    hiss=buf;const n=ac.createBufferSource();n.buffer=buf;n.loop=true;const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=900;windG=ac.createGain();windG.gain.value=0;n.connect(f).connect(windG).connect(out);n.start();motor=engineSound(ac,out,buf);
   }catch{ac=null}
 }
 function hum(){
   if(!ac)return;const on=S.mode==='race'&&!S.over,p=S.p,v=p.v/MAX,now=ac.currentTime;
-  const rev=clamp(revs(p),0,1),f=v<.01?48:52+p.gear*7+rev*78-(rev>.985&&p.gear<4?Math.random()*14:0); // it stutters on the limiter
-  for(const[o,m]of eng)o.frequency.setTargetAtTime(f*m,now,.05);
-  lp.frequency.setTargetAtTime(300+v*900+(p.boost?900:0),now,.08);
-  engG.gain.setTargetAtTime(on?(p.cut?.03:.09+v*.05):0,now,p.cut?.02:.08);
+  motor.set(now,p.rpm,p.gas||p.boost,p.limit,p.boost,on);
   windG.gain.setTargetAtTime(on?(p.boost?.34:Math.abs(p.x)>1.02&&v>.1?.28:v*.06):0,now,.08);
 }
 function beep(f,t){if(!ac||S.mode==='demo')return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.3,n);g.gain.exponentialRampToValueAtTime(.001,n+t);o.connect(g).connect(out);o.start();o.stop(n+t)}
 function thud(){if(!ac||S.mode==='demo')return;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),n=ac.currentTime;s.buffer=hiss;f.type='lowpass';f.frequency.value=420;g.gain.setValueAtTime(.9,n);g.gain.exponentialRampToValueAtTime(.001,n+.3);s.connect(f).connect(g).connect(out);s.start(n,Math.random());s.stop(n+.3)}
-function clunk(){if(!ac||S.mode==='demo'||S.over)return;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),n=ac.currentTime;s.buffer=hiss;f.type='bandpass';f.frequency.value=1500;f.Q.value=2;g.gain.setValueAtTime(.35,n);g.gain.exponentialRampToValueAtTime(.001,n+.07);s.connect(f).connect(g).connect(out);s.start(n,Math.random());s.stop(n+.08)}
+function clunk(way){if(!ac||S.mode==='demo'||S.over)return;motor.shift(ac.currentTime,way,S.p.rpm);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),n=ac.currentTime;s.buffer=hiss;f.type='bandpass';f.frequency.value=1500;f.Q.value=2;g.gain.setValueAtTime(.12,n);g.gain.exponentialRampToValueAtTime(.001,n+.07);s.connect(f).connect(g).connect(out);s.start(n,Math.random());s.stop(n+.08)}
 function mute(v){muted=v;$('bMute').textContent=v?'Sound off':'Sound on';if(out)out.gain.value=v?0:.5;try{localStorage.setItem('corniche-mute',v?'1':'0')}catch{}}
 
 /* ---------- Interface ---------- */
 [['--pa',patchA,.055,TP],['--pb',patchB,.055,TP],['--grain',grainT,.13,TG]].forEach(([name,t,al,T])=>
   make(T,T,g=>{g.globalAlpha=al;g.drawImage(t,0,0)}).toBlob(b=>b&&document.documentElement.style.setProperty(name,`url(${URL.createObjectURL(b)})`)));
 $('strip').innerHTML=[...COL.slice(1).map((k,i)=>[k,i+1]),[COL[0],0]].map(([k])=>`<i style="background:${k}"></i>`).join('');
+function dial(id,max,step,label,red,inside){ // a round gauge: 270 degrees of scale, open at the bottom
+  const A=v=>(-135+270*v/max)*Math.PI/180,P=(v,R)=>`${(100+Math.sin(A(v))*R).toFixed(1)} ${(100-Math.cos(A(v))*R).toFixed(1)}`;let t='';
+  for(let i=0;i<=max/step*2;i++){const v=i*step/2,big=i%2===0;t+=`<path d="M${P(v,88)}L${P(v,big?74:80)}" stroke="${red&&v>=red?'#ff4a38':'#fff7e8'}" stroke-width="${big?4:2}"/>`;
+    if(big){const[x,y]=P(v,60).split(' ');t+=`<text x="${x}" y="${+y+7}">${label(v)}</text>`}}
+  return`<svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="${id}b" x2="0" y2="1"><stop stop-color="#f4f1ea"/><stop offset=".45" stop-color="#7d8588"/><stop offset="1" stop-color="#d9d6cf"/></linearGradient><radialGradient id="${id}f"><stop stop-color="#26323a"/><stop offset="1" stop-color="#0c1216"/></radialGradient></defs>
+<circle cx="100" cy="100" r="99" fill="url(#${id}b)"/><circle cx="100" cy="100" r="93" fill="url(#${id}f)"/>${red?`<path d="M${P(red,86)}A86 86 0 0 1 ${P(max,86)}" fill="none" stroke="#e63422" stroke-width="7"/>`:''}${t}${inside}
+<g id="${id}"><path d="M97 122L98.6 20h2.8L103 122z" fill="#ff5a2e"/></g><circle cx="100" cy="100" r="11" fill="#1b2328" stroke="#7d8588" stroke-width="2"/></svg>`}
+$('dials').innerHTML=dial('tach',10,1,v=>v,REDLINE/1000,'<text class="unit" x="100" y="78">rpm x1000</text><circle class="led" cx="100" cy="58" r="6"/><text class="big" id="gear" x="100" y="177">1</text>')
+  +dial('speedo',320,40,v=>v,0,'<text class="unit" x="100" y="78">km/h</text><text class="big" id="kmh" x="100" y="183">0</text>');
+const point=(id,part)=>$(id).setAttribute('transform',`rotate(${(-135+270*clamp(part,0,1)).toFixed(1)} 100 100)`);
 const dots=[...$('strip').children],put1=(id,v)=>{const e=$(id);if(e.textContent!==v)e.textContent=v};
 function hud(dt){
   const p=S.p;put1('pos',String(S.place));put1('lap',`Lap ${clamp(Math.floor(p.d/LEN)+1,1,LAPS)} of ${LAPS}`);
   put1('time',fmt(p.fin||S.t));put1('best',S.laps.length?'Best lap '+fmt(Math.min(...S.laps)):'');
   put1('kmh',String(Math.round(p.v/MAX*260)));$('tank').firstChild.style.transform=`scaleX(${p.nitro})`;
-  put1('gear',String(p.gear+1));const rv=clamp(revs(p),0,1);$('rev').firstChild.style.transform=`scaleX(${rv})`;$('dash').classList.toggle('up',S.manual&&!p.fin&&p.gear<4&&rv>.88);
+  put1('gear',String(p.gear+1));point('tach',p.rpm/1e4);point('speedo',p.v/MAX*260/320);$('dash').classList.toggle('up',S.manual&&!p.fin&&p.gear<TOP&&revs(p)>.88);
   const pr=d=>clamp(d/(LEN*LAPS),0,1)*100+'%';S.cars.forEach((r,i)=>dots[i].style.left=pr(r.d));dots[11].style.left=pr(p.d);
   if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';
   const l=$('lights');l.hidden=S.cd<=0&&S.t>.8;l.classList.toggle('go',S.cd<=0);
@@ -1451,7 +1493,7 @@ function boot(d){
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,shift,revs,start,draw,LEN,MAX}; // for automated checks
+window.racing={get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,shift,revs,engineSound,start,draw,LEN,MAX}; // for automated checks
 }
 </script>
 </body>
