@@ -908,7 +908,7 @@ void main(){
   if(length(v)*px<1.){gl_FragColor=texture2D(img,p/res);return;}
   vec4 c=vec4(0.);
   for(int i=0;i<16;i++){vec2 q=p+v*((float(i)+j)/16.-.5);float s=id(q);
-    c+=vec4(texture2D(img,q/res).rgb,1.)*(s!=k&&(s>=${RIVAL}.||k>=${RIVAL}.)?.03:1.);} // rivals keep their colour to themselves
+    c+=vec4(texture2D(img,q/res).rgb,1.)*(s!=k&&s>=${RIVAL}.?.03:1.);} // a rival's colour does not leak onto the road
   gl_FragColor=vec4(c.rgb/c.a,1.);
 }`]]){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(P,o)}
   gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS))return null;gl.useProgram(P);
@@ -1029,6 +1029,7 @@ function draw(dt){
   if(smear&&!calm&&p.v>MAX*.03){trace(view,frac,bySeg);smear()}
   shafts(view,h,clip);hero(dt);for(const f of late)f(); // light rays pass behind the player's car
   c.fillStyle='rgba(255,140,50,.1)';c.fillRect(-20,-20,W+40,H+40); // everything takes a little of the sun's colour
+  burnOn(dt);
   c.restore();
   if(p.boost&&!calm){c.strokeStyle='#ffffff90';c.lineWidth=2;c.beginPath();
     for(let i=0;i<26;i++){const a=Math.random()*6.3,r=Math.max(W,H)*(.36+Math.random()*.2);c.moveTo(W/2+Math.cos(a)*r,hor+Math.sin(a)*r);c.lineTo(W/2+Math.cos(a)*r*1.25,hor+Math.sin(a)*r*1.25)}c.stroke()}
@@ -1057,7 +1058,7 @@ function hero3d(p,pct,dt){
     if(src){hm.globalCompositeOperation='copy';hm.drawImage(src,0,0,360*m,290*m,0,0,360,290);hmReady=true}}
   age(hg,360,300,30,.7,.16); // a light touch, or it dulls the clear coat
   if(pose.stop>.05)for(const x of[-.63,-.4,.4,.63]){const[X,Y]=spot(x,.615,-.05),g=hg.createRadialGradient(X,Y,2,X,Y,30);g.addColorStop(0,`rgba(255,90,40,${pose.stop*.75})`);g.addColorStop(1,'rgba(255,40,20,0)');hg.fillStyle=g;hg.fillRect(X-30,Y-30,60,60)}
-  if(p.boost)for(const s of[-1,1]){const[X,Y]=spot(s*.42,.295,-.08),l=12+Math.random()*16;oval(hg,'#2fd0ff80',X,Y+l*.35,19,l);oval(hg,'#d8f6ff',X,Y+l*.1,9,l*.5)}
+  jets=[-.49,-.35,.35,.49].map(x=>spot(x,.295,-.08));
   return true;
 }
 /* ---------- Planar reflection ----------
@@ -1109,6 +1110,36 @@ function rival(r,a,e,f,sc,cl,shade){
   return true;
 }
 let rivalSprite;
+/* ---------- Flames and bloom ----------
+   A screen stops at white, so the nitro flame is worked out in real brightness, where 1 is white and the core is HOT times
+   that. Clipping to the screen turns the core white and leaves the cooler edge blue. Bloom takes only what is above white,
+   blurs it at three sizes and adds it back. All of it is light, so it is added to the picture last, over any shade. */
+const HOT=14, BLOOM=1.5, FQ=256, FX=128, FY=104; // sprite size, and the pipe's mouth within it
+let flames=[]; // six shapes to flicker between
+const wide=(src,n,sd)=>{ // blur one channel, across then down
+  const R=Math.ceil(sd*3),k=[];let t=0;for(let i=-R;i<=R;i++)t+=k[i+R]=Math.exp(-i*i/2/sd/sd);let a=src;
+  for(const[p,q]of[[1,n],[n,1]]){const o=new Float32Array(n*n);for(let v=0;v<n;v++)for(let u=0;u<n;u++){let m=0;for(let i=Math.max(-R,-u);i<=Math.min(R,n-1-u);i++)m+=a[v*q+(u+i)*p]*k[i+R];o[v*q+u*p]=m/t}a=o}return a};
+function flame(v){
+  const n=FQ,m=n/2,L=[0,1,2].map(()=>new Float32Array(n*n)),over=[0,1,2].map(()=>new Float32Array(m*m)),len=50+v*37%15;
+  for(let y=FY-14;y<FY+70;y++)for(let x=FX-34;x<FX+34;x++){
+    const t=(y-FY)/len,sway=Math.sin(t*4+v*2.1)*3.2*Math.max(0,t)+Math.sin(t*9+v*4.4)*1.6*Math.max(0,t);
+    const half=t<0?8:8*(1+t*1.1)*Math.sqrt(Math.max(0,1-t))+.01,d=(x-FX-sway)/half,cap=t<0?Math.exp(-(((y-FY)/4.5)**2)):1;
+    if(t>=1)continue;const e=Math.exp(-d*d*2.1)*cap*(1-Math.max(0,t))**.8*(1+.18*Math.sin(t*22+v*3)),I=HOT*e*e; // brightness here
+    const i=y*n+x;[.5+.5*e*e,.62+.38*e,1].forEach((c,q)=>L[q][i]=I*c*(q===0?e:1)+(q===2?e*.5:q===1?e*.16:0))}
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x,lum=.21*L[0][i]+.72*L[1][i]+.07*L[2][i],k=lum>1?(lum-1)/lum/4:0;if(k)for(const q of[0,1,2])over[q][(y>>1)*m+(x>>1)]+=L[q][i]*k} // the bright pass: nothing at or below white gets through
+  const sizes=[[2.2,.5],[6.5,.6],[17,.75]],glow=over.map((o,q)=>{const s=new Float32Array(m*m);for(const[sd,w]of sizes){const b=wide(o,m,sd);for(let i=0;i<s.length;i++)s[i]+=b[i]*w*BLOOM*[.55,.85,1.25][q]}return s});
+  return make(n,n,g=>{const M=g.createImageData(n,n),d=M.data;
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x,u=clamp(x/2-.25,0,m-1.01),w=clamp(y/2-.25,0,m-1.01),a=u|0,b=w|0,p=b*m+a,fx=u-a,fy=w-b,rim=smooth(0,40,Math.min(x,y,n-1-x,n-1-y));
+      for(const q of[0,1,2]){const G=glow[q];d[i*4+q]=255*Math.min(1,L[q][i]+rim*lerp(lerp(G[p],G[p+1],fx),lerp(G[p+m],G[p+m+1],fx),fy))+rnd()*.9}d[i*4+3]=255}
+    g.putImageData(M,0,0)});
+}
+let burn=0,jets=[],jetAt=null; // how far the flames are lit; pipe mouths; where the car stands on screen
+function burnOn(dt){
+  burn+=((S.p.boost?1:0)-burn)*Math.min(1,dt*16);if(burn<.03||flames.length<6||!jetAt)return;
+  c.save();c.setTransform(jetAt);c.globalCompositeOperation='lighter';
+  jets.forEach(([x,y],i)=>{const k=burn*(calm?1:.88+Math.random()*.24),v=flames[calm?i%6:Math.random()*6|0],w=FQ*(.7+.3*k);c.globalAlpha=Math.min(1,k);c.drawImage(v,x-FX*w/FQ,y-FY*k,w,FQ*k)});
+  c.restore();
+}
 function hero(dt){
   const p=S.p,w=CARW/PZ*CAMD*U,k=w/360,off=Math.abs(p.x)>1.02,pct=p.v/MAX;
   const bob=calm?0:(Math.random()-.5)*pct*(off?7:1.6),y=base+30*U/CAMH;
@@ -1117,10 +1148,10 @@ function hero(dt){
   if(dt&&pct>.1&&(off||slip)&&!calm)for(const m of[-1,1])dust.push({x:W/2+m*w*.38,y:y-6,vx:(Math.random()-.5)*90-p.turn*60,vy:-30-Math.random()*70,r:w*.05,a:.6,n:Math.random()*4|0,c:off?'#d9b98c':'#eef4f2'});
   c.save();c.translate(W/2,y+bob);c.rotate(p.turn*pct*.025);c.scale(k,k);c.translate(-180,-222);
   hg.setTransform(2,0,0,2,0,0);hg.clearRect(0,0,360,300);
-  if(p.boost)for(const x of[98,262]){const l=30+Math.random()*34;if(garage)continue;oval(hg,'#2fd0ff90',x,200+l*.3,20,l*.8);oval(hg,'#fff',x,200,9,l*.4)}
+  jets=[[98,200],[262,200]];
   if(!hero3d(p,pct,dt)){car(hg,COL[0],p.turn*pct,p.brake);age(hg,360,300,30);dim(hg,CARAO[Math.round(clamp(p.turn*pct,-1,1)*4)+4],360,230)}
   const sh=easeShade(p,PZ,dt);hg.globalCompositeOperation='source-atop';hg.globalAlpha=sh;hg.fillStyle=COOL;hg.fillRect(0,0,360,300);hg.globalAlpha=1;hg.globalCompositeOperation='source-over';
-  c.drawImage(underCar,-50,185,460,48);c.drawImage(heroC,0,0,360,300);c.restore();
+  c.drawImage(underCar,-50,185,460,48);c.drawImage(heroC,0,0,360,300);jetAt=c.getTransform();c.restore();
   for(let i=dust.length;i--;){const d=dust[i];d.x+=d.vx*dt;d.y+=d.vy*dt;d.r+=w*.22*dt;d.a-=dt*1.3;if(d.a<=0){dust.splice(i,1);continue}c.globalAlpha=d.a*.6;c.drawImage(PUFF[d.c][d.n],d.x-d.r,d.y-d.r,d.r*2,d.r*2);c.globalAlpha=1}
 }
 
@@ -1296,7 +1327,7 @@ function boot(d){
   if(d?.S?.mode==='race'&&!d.S.over){S=d.S;show();draw(0);hud(0);pause(true)}else menu();
   requestAnimationFrame(frame);
   // Built a piece at a time after the first picture is up
-  const jobs=[()=>{garage=openGarage()}],made=[];
+  const jobs=[...[0,1,2,3,4,5].map(i=>()=>{flames[i]=flame(i)}),()=>{garage=openGarage()}],made=[];
   for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
   jobs.push(()=>{road=asphalt()},()=>{smear=openSmear()});
   for(let i=0;i<12;i++)jobs.push(go=>{album(i,go);return true});
