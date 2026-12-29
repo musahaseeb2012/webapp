@@ -63,6 +63,7 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 
 - Arrows or WASD drive, Space nitro, P pause, M sound. Touch controls appear on phones.
 - Five sharp turns a lap need braking; a sign gives the speed and gear. The third number of each `part(...)` in the course sets how sharp a bend is.
+- Tyres screech, smoke and leave rubber on the road near the limit in sharp turns and under hard braking (`slide`). `SCREECH` sets the volume.
 - Twelve gears. Manual: E shifts up, Q down (buttons on touch); shift as the light in the rev counter comes on. The menu also offers an automatic. `GEARS` sets each gear's top speed.
 - The engine note is a synthesised big V8 (`engineSound`): pitch follows rpm, upshifts cut and crack, downshifts blip, lifting off pops (`POPS`). `HASTE` sets how fast all cars gain speed. `EASE` slows that further in manual races, and `LONGCUT` is the manual shift time.
 - Three laps against eleven rivals, at three difficulty levels. Best times are kept in localStorage.

@@ -304,7 +304,7 @@ const underCar=ground(true),underProp=ground(false), FOOT={villa:1.1,rock:1.15,c
 // Several differently weathered copies of each, so neighbours never match
 const KIND={};Object.entries(art).forEach(([k,img],i)=>KIND[k]=Array.from({length:k==='can'?1:5},(_,v)=>make(img.width,img.height,(g,w,h)=>{g.drawImage(img,0,0);age(g,w,h,i*5+v+1,.7,k==='villa'?.75:1.1);dim(g,PROPAO[k],w,h)})));
 const look=(k,i)=>KIND[k][(i*7+(i>>3))%KIND[k].length];
-const PUFF={};['#d9b98c','#eef4f2'].forEach((col,i)=>PUFF[col]=[0,1,2,3].map(v=>make(96,96,g=>{oval(g,col,48,48,46,46);age(g,96,96,60+i*4+v,.4)})));
+const PUFF={};['#d9b98c','#eef4f2'].forEach((col,i)=>PUFF[col]=[0,1,2,3].map(v=>make(96,96,g=>{for(let j=0;j<9;j++){const q=j*2.4+v*1.7,d=j?11+(j*7+v*5)%9:0,x=48+Math.cos(q)*d,y=48+Math.sin(q)*d,R=j?17+(j*5+v*3)%9:26,f=g.createRadialGradient(x,y,0,x,y,R);f.addColorStop(0,col+'70');f.addColorStop(.5,col+'38');f.addColorStop(1,col+'00');oval(g,f,x,y,R,R)}age(g,96,96,60+i*4+v,.4)})));
 const sunArt=make(540,540,g=>{oval(g,'#ffdf9a70',270,270,268,268);const q=g.createRadialGradient(270,270,40,270,270,170);q.addColorStop(0,'#fff0b0');q.addColorStop(1,'#ffdf86');oval(g,q,270,270,170,170);age(g,540,540,71,1,.1)});
 const sunKey=make(540,540,g=>{oval(g,'#ffdf9a70',270,270,268,268);oval(g,'#fff028',270,270,170,170)}); // for the last pass, which swaps this yellow for the sun's real brightness
 const cloudArt=[0,1,2,3,4,5].map(v=>make(460,170,g=>{g.fillStyle='#ffffffd0';g.beginPath();g.ellipse(230,120,220,34,0,0,7);g.ellipse(180,96,80,42,0,0,7);g.ellipse(290,104,70,32,0,0,7);g.fill();age(g,460,170,80+v,.8,.6)}));
@@ -694,13 +694,42 @@ function album(id,done){ // one angle at a time, so the game keeps running meanw
 let S=null, best={};
 try{best=JSON.parse(localStorage.getItem('corniche-best-2'))||{}}catch{}
 const LEVEL=[{base:.70,step:.0165,band:.04},{base:.82,step:.0135,band:.04},{base:.93,step:.0095,band:.035}];
+/* ---------- Sliding tyres ----------
+   p.slip, 0 to 1, is how hard the tyres slide: close to the limit in a sharp turn, or under hard braking.
+   It drives the screech, the smoke and the rubber left on the road, which stays for a lap or more. */
+const marks=new Map(),laid=[],MARKS=5000; // by road segment; the oldest go once there are too many
+function slide(dt,curve,brake,off){
+  const p=S.p,v=p.v/MAX,c=Math.abs(curve),hard=c>5?smooth(.74,1.02,c*v/HOLD):0;
+  const t=v<.1?0:Math.max(hard,brake?.55*smooth(.25,.45,v):0);
+  p.slip+=(t-p.slip)*(1-Math.exp(-dt*(t>p.slip?14:9)));if(p.slip<.02)p.slip=0;p.off=off;
+}
+function mark(o,slip,off){ // rubber on tarmac, ruts off it, laid a stretch at a time behind car o
+  if(o.mz===undefined||o.d-o.mz>SEG*3||o.d<o.mz||slip<.12){o.mz=o.d;o.mx=o.x;return}
+  if(o.d-o.mz<SEG*.6)return;
+  const z0=o.mz,z1=o.d,x0=o.mx,x1=o.x,k=slip*(.75+Math.random()*.25);o.mz=z1;o.mx=x1;
+  for(let i=Math.floor(z0/SEG);i<=Math.floor(z1/SEG);i++){
+    const a=Math.max(z0,i*SEG),b=Math.min(z1,(i+1)*SEG);if(b<=a)continue;
+    const n=mod(i,N),at=z=>lerp(x0,x1,(z-z0)/(z1-z0));(marks.get(n)||marks.set(n,[]).get(n)).push([a/SEG-i,b/SEG-i,at(a),at(b),k,off]);laid.push(n);
+    if(laid.length>MARKS)marks.get(laid.shift()).shift()}
+}
+function skids(view){
+  for(const{s,a,e,z1,z2,low,vis}of view){
+    const m=vis&&marks.get(s.i);if(!m||!m.length||a.w*.03<.5)continue;
+    const q0=1/z1,q=q0-1/z2,at=t=>{const u=(q0-1/(z1+SEG*t))/q;return[lerp(a.x,e.x,u),Math.min(low,lerp(a.y,e.y,u)),lerp(a.w,e.w,u)]};
+    for(const[t0,t1,x0,x1,k,off]of m){
+      const[ax,ay,aw]=at(t0),[bx,by,bw]=at(t1);if(ay-by<.05)continue;
+      for(const[half,al]of[[.03,.34],[.02,.55]]){c.fillStyle=off?`rgba(70,44,22,${al*k})`:`rgba(10,11,15,${al*k})`;c.beginPath();
+        for(const d of[-.105,.105]){c.moveTo(ax+aw*(x0+d-half),ay);c.lineTo(ax+aw*(x0+d+half),ay);c.lineTo(bx+bw*(x1+d+half),by);c.lineTo(bx+bw*(x1+d-half),by);c.closePath()}c.fill()}
+    }}
+}
 function newRace(lvl,mode,manual=false){
+  marks.clear();laid.length=0;
   const slot=n=>({x:n%2?.48:-.48,d:-900-n*620});
   const cars=[];
   for(let i=1;i<12;i++){const g=slot(i-1),r=(i*5)%11; // shuffle pace through the grid a little
     cars.push({id:i,x:g.x,tx:g.x,d:g.d,v:0,pace:LEVEL[lvl].base+LEVEL[lvl].step*(11-i*.75-r*.25),fin:0,turn:0,wait:0})}
   const g=slot(11);
-  S={mode,lvl,manual,t:0,cd:3.6,p:{x:g.x,d:g.d,v:0,turn:0,nitro:.5,gear:0,rpm:1000,way:1,gas:false,limit:false,cut:0,hot:0,low:0,fin:0,brake:false,boost:false,draft:false},cars,took:{},laps:[],lap0:0,place:12,shake:0,over:0,bg:0};
+  S={mode,lvl,manual,t:0,cd:3.6,p:{x:g.x,d:g.d,v:0,turn:0,nitro:.5,slip:0,off:false,gear:0,rpm:1000,way:1,gas:false,limit:false,cut:0,hot:0,low:0,fin:0,brake:false,boost:false,draft:false},cars,took:{},laps:[],lap0:0,place:12,shake:0,over:0,bg:0};
   if(mode==='demo'){S.cd=0;S.p.d=3000;S.p.v=MAX*.6;S.p.gear=6;S.p.x=0;cars.forEach((k,i)=>{k.d=4800+i*2600;k.v=MAX*.5})}
 }
 const keys={}; let msgT=0;
@@ -780,7 +809,7 @@ function step(dt,forced){
   else p.v-=MAX*(p.v>top&&k.gas?.12:.2*HASTE*ease)*dt;
   if(off&&p.v>MAX*.2)p.v-=MAX*1.1*dt; // sand and grass: braking for the turn has to be the quicker way round
   p.v=clamp(p.v,0,MAX*1.25); spin(dt,!!k.gas&&!k.brake,own); p.x=clamp(p.x,-2.1,s.zone==='s'?1.28:2.1);
-  const before=p.d; p.d+=p.v*dt;
+  slide(dt,s.curve,p.brake,off);const before=p.d; p.d+=p.v*dt;mark(p,off&&pct>.05?.5:p.slip,off);
   S.bg+=s.curve*pct*dt*.02; S.shake=Math.max(0,S.shake-dt*2.5);
   // Roadside objects and canisters in every segment crossed this step
   for(let i=Math.floor(before/SEG)+1;i<=Math.floor(p.d/SEG);i++){
@@ -808,6 +837,7 @@ function step(dt,forced){
     r.v+=clamp(want-r.v,-MAX*.6*dt,MAX*.3*HASTE*ease*(.3+.7*r.pace)*(1.15-r.v/MAX*.8)*dt);
     const mv=clamp(r.tx-r.x,-.55*dt,.55*dt)*Math.min(1,r.v/(MAX*.3));
     r.x+=mv; r.turn=q.curve>2.2?1:q.curve<-2.2?-1:0; r.d+=r.v*dt;
+    if(r.id%4===1)mark(r,Math.abs(q.curve)>5?.8*smooth(.7,1,Math.abs(q.curve)*r.v/MAX/HOLD):0,false); // three of them, to keep the drawing light
     if(!r.fin&&r.d>=LAPS*LEN)r.fin=S.t;
     // Contact with the player
     const dz=r.d-p.d,dx=r.x-p.x;
@@ -1056,6 +1086,7 @@ function draw(dt){
     }
   }
   for(const v of view)if(v.vis)rough(v.a,v.e,v.z1,v.z2,v.low,v.e.y,cam); // after every flat fill, so no strip edge is left bare
+  skids(view);
   const bySeg=new Map();
   for(const r of S.cars){const i=Math.floor(mod(r.d,LEN)/SEG)%N;(bySeg.get(i)||bySeg.set(i,[]).get(i)).push(r)}
   gather(view,frac);shadows(view,frac,clip);
@@ -1265,15 +1296,15 @@ function hero(dt){
   const p=S.p,w=CARW/PZ*CAMD*U,k=w/360,off=Math.abs(p.x)>1.02,pct=p.v/MAX;
   const bob=calm?0:(Math.random()-.5)*pct*(off?7:1.6),y=base+30*U/CAMH;
   // Dust, tyre smoke
-  const slip=Math.abs(at(p.d).curve)*pct>4.2;
-  if(dt&&pct>.1&&(off||slip)&&!calm)for(const m of[-1,1])dust.push({x:W/2+m*w*.38,y:y-6,vx:(Math.random()-.5)*90-p.turn*60,vy:-30-Math.random()*70,r:w*.05,a:.6,n:Math.random()*4|0,c:off?'#d9b98c':'#eef4f2'});
+  const slip=p.slip>.3&&Math.random()<p.slip+.2;
+  if(dt&&pct>.1&&(off||slip)&&!calm)for(const m of[-1,1])dust.push({x:W/2+m*w*.38,y:y-6,vx:(Math.random()-.5)*90-p.turn*60,vy:-30-Math.random()*70,r:w*(.06+Math.random()*.06),a:.45+Math.random()*.3,n:Math.random()*4|0,c:off?'#d9b98c':'#eef4f2'});
   c.save();c.translate(W/2,y+bob);c.rotate(p.turn*pct*.025);c.scale(k,k);c.translate(-180,-222);
   hg.setTransform(2,0,0,2,0,0);hg.clearRect(0,0,360,300);
   jets=[[98,200],[262,200]];
   if(!hero3d(p,pct,dt)){car(hg,COL[0],p.turn*pct,p.brake);age(hg,360,300,30);dim(hg,CARAO[Math.round(clamp(p.turn*pct,-1,1)*4)+4],360,230)}
   const sh=easeShade(p,PZ,dt);hg.globalCompositeOperation='source-atop';hg.globalAlpha=sh;hg.fillStyle=COOL;hg.fillRect(0,0,360,300);hg.globalAlpha=1;hg.globalCompositeOperation='source-over';
   c.drawImage(underCar,-50,185,460,48);c.drawImage(heroC,0,0,360,300);jetAt=c.getTransform();c.restore();
-  for(let i=dust.length;i--;){const d=dust[i];d.x+=d.vx*dt;d.y+=d.vy*dt;d.r+=w*.22*dt;d.a-=dt*1.3;if(d.a<=0){dust.splice(i,1);continue}c.globalAlpha=d.a*.6;c.drawImage(PUFF[d.c][d.n],d.x-d.r,d.y-d.r,d.r*2,d.r*2);c.globalAlpha=1}
+  for(let i=dust.length;i--;){const d=dust[i];d.x+=d.vx*dt;d.y+=d.vy*dt;d.r+=w*.3*dt;d.a-=dt*1.3;if(d.a<=0){dust.splice(i,1);continue}c.globalAlpha=Math.min(1,d.a);c.drawImage(PUFF[d.c][d.n],d.x-d.r,d.y-d.r,d.r*2,d.r*2);c.globalAlpha=1}
 }
 
 /* ---------- Shadows ----------
@@ -1377,19 +1408,35 @@ function engineSound(ac,out,noise){
       else{to(g,.35,t,.012);to(g,1.35,t+.08,.03);to(g,1,t+cut,.06);if(rpm>2500)for(let i=0;i<3;i++)pop(t+cut*(.4+i*.2)+Math.random()*.03,.1+Math.random()*.2)}
     }};
 }
-let ac,motor,windG,hiss,out,muted=false;
+/* Screeching tyres: rubber that grips and lets go hundreds of times a second. That gives a wavering howl of a few
+   close notes, roughened by hiss; it climbs as the slide gets harder. */
+const SCREECH=.3;
+function tyreSound(ac,out,noise){
+  const G=v=>{const g=ac.createGain();g.gain.value=v;return g},F=(type,f,q)=>{const b=ac.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;return b};
+  const src=rate=>{const n=ac.createBufferSource();n.buffer=noise;n.loop=true;n.playbackRate.value=rate;n.start();return n};
+  const vol=G(0),body=F('peaking',1300,1.2),top=F('lowpass',5200,.5);body.gain.value=7;body.connect(top).connect(vol).connect(out);
+  const shake=G(900),slow=F('lowpass',14,.5);src(.6).connect(slow).connect(shake); // the waver, in cents
+  const rough=G(1),rg=G(2.2),rf=F('lowpass',60,.6);src(.8).connect(rf).connect(rg).connect(rough.gain);rough.connect(body);
+  const osc=[[1,.42],[1.183,.3],[1.49,.16]].map(([m,v])=>{const o=ac.createOscillator();o.type='sawtooth';shake.connect(o.detune);o.connect(G(v)).connect(rough);o.start();return[o,m]});
+  const hiss=F('bandpass',2300,1.1);src(1).connect(hiss).connect(G(.5)).connect(body);
+  return{set(t,slip,v){
+    for(const[o,m]of osc)o.frequency.setTargetAtTime((520+260*slip+190*Math.min(1,v))*m,t,.05);
+    vol.gain.setTargetAtTime(slip>.15?SCREECH*((slip-.15)/.85)**.8:0,t,slip>.15?.03:.06)}};
+}
+let ac,motor,tyres,windG,hiss,out,muted=false;
 try{muted=localStorage.getItem('corniche-mute')==='1'}catch{}
 function audio(){
   if(ac){ac.resume();return}
   try{
     ac=new(window.AudioContext||window.webkitAudioContext)();out=ac.createGain();out.gain.value=muted?0:.5;out.connect(ac.destination);
     const buf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    hiss=buf;const n=ac.createBufferSource();n.buffer=buf;n.loop=true;const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=900;windG=ac.createGain();windG.gain.value=0;n.connect(f).connect(windG).connect(out);n.start();motor=engineSound(ac,out,buf);
+    hiss=buf;const n=ac.createBufferSource();n.buffer=buf;n.loop=true;const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=900;windG=ac.createGain();windG.gain.value=0;n.connect(f).connect(windG).connect(out);n.start();motor=engineSound(ac,out,buf);tyres=tyreSound(ac,out,buf);
   }catch{ac=null}
 }
 function hum(){
   if(!ac)return;const on=S.mode==='race'&&!S.over,p=S.p,v=p.v/MAX,now=ac.currentTime;
   motor.set(now,p.rpm,p.gas||p.boost,p.limit,p.boost,on);
+  tyres.set(now,on&&!p.off?p.slip:0,v);
   windG.gain.setTargetAtTime(on?(p.boost?.34:Math.abs(p.x)>1.02&&v>.1?.28:v*.06):0,now,.08);
 }
 function beep(f,t){if(!ac||S.mode==='demo')return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.3,n);g.gain.exponentialRampToValueAtTime(.001,n+t);o.connect(g).connect(out);o.start();o.stop(n+t)}
@@ -1511,7 +1558,7 @@ function boot(d){
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,safe,turns,segs,shift,revs,engineSound,start,draw,LEN,MAX}; // for automated checks
+window.racing={get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,safe,turns,segs,shift,revs,engineSound,tyreSound,marks,start,draw,LEN,MAX}; // for automated checks
 }
 </script>
 </body>
