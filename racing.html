@@ -50,9 +50,11 @@ h1,h2,.num{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:40
 #pads{position:absolute;inset:auto var(--r) var(--b) var(--l);display:none;justify-content:space-between;align-items:end}
 .touch #pads{display:flex}
 #pads div{display:flex;gap:10px;align-items:end}
-#pads .right>div{flex-direction:column}
-#pads #stick button{width:64px;line-height:1.1}body:not(.manual) #stick{display:none!important}
-#pads button{pointer-events:auto;touch-action:none;background:#07343fa8;color:#fff;border:2px solid #ffffffa0;border-radius:18px;width:78px;height:78px;padding:0;-webkit-touch-callout:none}
+/* Brake left and Gas right, as in a car; gears and nitro in a row above, nitro over Gas so the thumb can slide up to it */
+#pads #pedals{display:grid;width:186px;grid-template-columns:repeat(6,1fr);gap:10px 8px}
+#pads button{pointer-events:auto;touch-action:none;background:#07343fa8;color:#fff;border:2px solid #ffffffa0;border-radius:18px;height:64px;padding:0;-webkit-touch-callout:none;grid-column:span 2;line-height:1.1;font-size:16px}
+#pads #pB,#pads #pG{grid-column:span 3;height:84px;font-size:19px}
+body:not(.manual) #pads :is(#pU,#pD){display:none}body:not(.manual) #pads #pN{grid-column:4/7}
 #pads svg{width:34px;height:34px;fill:#fff;display:block;margin:auto}
 #pads #joy{--d:136px;position:relative;display:block;width:var(--d);height:var(--d);border-radius:50%;background:#07343f8c;border:2px solid #ffffffa0;box-sizing:border-box;pointer-events:auto;touch-action:none}
 #pads #joy::before{content:"";position:absolute;inset:-16px;border-radius:50%} /* a thumb that lands just outside still counts */
@@ -87,13 +89,13 @@ ol{list-style:none;margin:12px 0 0;padding:0;font-variant-numeric:tabular-nums;f
 li{display:grid;grid-template-columns:30px 18px 1fr auto;gap:8px;align-items:center;padding:3px 8px;border-radius:6px}
 li i{width:14px;height:14px;border-radius:4px;box-shadow:0 0 0 1px #07343f60}
 li.me{background:var(--red);color:#fff;font-weight:700}li.me i{background:#fff!important}
-@media(max-width:350px){#pads div{gap:6px}#pads button{width:68px}#pads #joy{--d:124px}#pads #stick button{width:58px}.row span{padding:0 11px}}
+@media(max-width:350px){#pads #pedals{width:152px;gap:8px 5px}#pads button{font-size:14px;border-radius:14px}#pads #joy{--d:120px}.row span{padding:0 11px}}
 @media(max-width:600px){#turn{left:var(--l);top:calc(var(--t) + 160px);transform:none;display:grid;grid-template-columns:auto auto;padding:6px 10px;gap:0 8px;font-size:16px}#turn svg{width:28px;height:28px;grid-row:span 2}#turn[hidden]{display:none}#lights{left:var(--l);top:calc(var(--t) + 160px);transform:none;gap:10px;padding:12px}#strip{left:16px;right:16px;top:calc(var(--t) + 138px)}}
 @media(max-height:460px){#msg{top:43%}
   #menu h1{font-size:44px;margin-top:0}#menu p{margin-bottom:8px}#menu>div{padding:12px 16px}#menu .keys{margin-top:8px}
   .card{align-items:start}.card>div{width:min(640px,100%);padding:16px}ol{columns:2}
   .touch #dash{right:auto;left:var(--l);top:calc(var(--t) + 100px);width:200px}
-  #pads #pedals{display:grid;grid-template-columns:auto auto}#pads #pG{grid-area:1/2/3/3;height:100%}}
+  #pads #pedals{width:228px}}
 @media(max-height:380px){.touch #dash{width:138px}#pads #joy{--d:100px}}
 /* Same noise on every panel, button and bar; the script fills in the images */
 button,#menu>div,.card>div,.row span,#place,#clock,#tank,#tank i,#lights,#lights i,#menu h1,li.me{background-image:var(--grain,none),var(--pa,none),var(--pb,none)!important;background-size:512px,610px,377px!important}
@@ -114,8 +116,8 @@ button,#menu>div,.card>div,.row span,#place,#clock,#tank,#tank i,#lights,#lights
   <div id="dash"><div id="dials"></div><div id="nos">Nitro<div id="tank"><i></i></div></div></div>
   <div id="pads">
     <div id="joy" role="slider" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8v8l-4-4zM18 8v8l4-4z"/></svg><i id="knob"></i></div>
-    <div class="right"><div id="stick"><button id="pU" aria-label="Gear up">Gear<br>up</button><button id="pD" aria-label="Gear down">Gear<br>down</button></div>
-    <div id="pedals"><button id="pN">Nitro</button><button id="pB">Brake</button><button id="pG">Gas</button></div></div>
+    <div id="pedals"><button id="pD" aria-label="Gear down">Gear<br>down</button><button id="pU" aria-label="Gear up">Gear<br>up</button><button id="pN">Nitro</button>
+      <button id="pB">Brake</button><button id="pG">Gas</button></div>
   </div>
 </section>
 
@@ -134,7 +136,7 @@ button,#menu>div,.card>div,.row span,#place,#clock,#tank,#tank i,#lights,#lights
       <button class="go" id="bStart">Start race</button>
     </div>
     <p class="keys kb"><b>Arrows or WASD</b> drive, <b>E</b> gear up, <b>Q</b> gear down, <b>Space</b> nitro, <b>P</b> pause, <b>M</b> sound. Brake for the sharp turns. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
-    <p class="keys tc">Steer with the joystick under your left thumb: a little for a gentle curve, all the way for a sharp one. Hold Gas with your right, and slide it to Brake for the sharp turns or to Nitro for a boost. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
+    <p class="keys tc">Steer with the joystick under your left thumb: a little for a gentle curve, all the way for a sharp one. Hold Gas with your right, and slide it left to Brake for the sharp turns or up to Nitro for a boost. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
   </div>
 </main>
 
