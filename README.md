@@ -63,7 +63,7 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 
 - Arrows or WASD drive, Space nitro, P pause, M sound. Touch controls appear on phones.
 - Twelve gears. Manual: E shifts up, Q down (buttons on touch); shift as the light in the rev counter comes on. The menu also offers an automatic. `GEARS` sets each gear's top speed.
-- The engine note is a synthesised big V8 (`engineSound`): pitch follows rpm, upshifts cut and crack, downshifts blip, lifting off pops (`POPS`). `HASTE` sets how fast all cars gain speed.
+- The engine note is a synthesised big V8 (`engineSound`): pitch follows rpm, upshifts cut and crack, downshifts blip, lifting off pops (`POPS`). `HASTE` sets how fast all cars gain speed. `EASE` slows that further in manual races, and `LONGCUT` is the manual shift time.
 - Three laps against eleven rivals, at three difficulty levels. Best times are kept in localStorage.
 - The road and rocks use normal maps generated at load. The road's needs WebGL; without it the road keeps its plain texture.
 - A wet mask sets the road's roughness: 0.85 dry, 0.06 wet (`DRY` and `WET` in `racing.html`). It is visual only.

@@ -709,9 +709,10 @@ function input(){
 /* ---------- Gearbox ----------
    Each gear has a top speed. Pull is strongest from the middle of the rev range up; too low and the engine labours,
    at the red line it stops pulling. The automatic keeps to an even, slightly gentler pull. */
-const REDLINE=7000, IDLE=800, HASTE=.43, GEARS=[.14,.22,.3,.385,.475,.565,.66,.755,.855,.96,1.07,1.25], PULL=[1.6,1.55,1.5,1.46,1.42,1.38,1.35,1.32,1.29,1.26,1.23,1.2], TOP=GEARS.length-1, CUT=.24; // HASTE: how fast every car picks up speed (1 is hectic); top speed of each gear (1 is 260 km/h); how hard each pulls; seconds without power per shift
+const REDLINE=7000, IDLE=800, HASTE=.43, GEARS=[.14,.22,.3,.385,.475,.565,.66,.755,.855,.96,1.07,1.25], PULL=[1.15,1.17,1.2,1.22,1.24,1.25,1.25,1.25,1.25,1.24,1.22,1.2], TOP=GEARS.length-1, CUT=.24, EASE=.52, LONGCUT=.4; // EASE and LONGCUT are for manual races: the share of the usual pick-up (for everyone), and a longer shift.
+// HASTE: how fast every car picks up speed (1 is hectic); top speed of each gear (1 is 260 km/h); how hard each pulls; seconds without power per shift
 const revs=p=>p.v/MAX/GEARS[p.gear];
-function engage(g){const p=S.p;p.way=g>p.gear?1:-1;p.gear=g;p.cut=CUT;p.hot=0;clunk(p.way)}
+function engage(g){const p=S.p;p.way=g>p.gear?1:-1;p.gear=g;p.cut=S.manual?LONGCUT:CUT;p.hot=0;clunk(p.way)}
 function spin(dt,gas,own){ // engine speed: tied to the wheels, except at idle, on the clutch in first, and during a shift
   const p=S.p,on=own&&gas&&p.gear<TOP&&revs(p)>.985;
   let t=Math.max(revs(p)*REDLINE,p.gear||!gas?IDLE:3200);
@@ -762,11 +763,11 @@ function step(dt,forced){
   p.x+=p.turn*grip; p.x-=grip*pct*s.curve*.19; p.side=grip/dt*(p.turn-pct*s.curve*.19); // sideways speed, for the motion blur
   // Speed
   let top=MAX*top0*(p.boost?1.22:p.draft?1.05:1);
-  const own=S.manual&&!auto,pull=gearbox(dt,!own);if(own)top=Math.min(top,MAX*GEARS[p.gear]);
+  const ease=S.manual?EASE:1,own=S.manual&&!auto,pull=gearbox(dt,!own);if(own)top=Math.min(top,MAX*GEARS[p.gear]);
   p.brake=!!k.brake;
   if(k.brake)p.v-=MAX*.75*dt;
-  else if(k.gas&&p.v<top)p.v=Math.min(top,p.v+MAX*dt*pull*(p.boost?.36:.34*HASTE*(1.15-pct*.85)));
-  else p.v-=MAX*(p.v>top&&k.gas?.12:.2*HASTE)*dt;
+  else if(k.gas&&p.v<top)p.v=Math.min(top,p.v+MAX*dt*pull*ease*(p.boost?.36:.34*HASTE*(1.15-pct*.85)));
+  else p.v-=MAX*(p.v>top&&k.gas?.12:.2*HASTE*ease)*dt;
   if(off&&p.v>MAX*.32)p.v-=MAX*.85*dt;
   p.v=clamp(p.v,0,MAX*1.25); spin(dt,!!k.gas&&!k.brake,own); p.x=clamp(p.x,-2.1,s.zone==='s'?1.28:2.1);
   const before=p.d; p.d+=p.v*dt;
@@ -793,7 +794,7 @@ function step(dt,forced){
         if(dz<900)want=Math.min(want,o.v*.96);
         r.tx=clamp(o.x>0?o.x-.55:o.x+.55,-.8,.8);r.wait=1}
     }
-    r.v+=clamp(want-r.v,-MAX*.6*dt,MAX*.3*HASTE*(1.15-r.v/MAX*.8)*dt);
+    r.v+=clamp(want-r.v,-MAX*.6*dt,MAX*.3*HASTE*ease*(1.15-r.v/MAX*.8)*dt);
     const mv=clamp(r.tx-r.x,-.55*dt,.55*dt)*Math.min(1,r.v/(MAX*.3));
     r.x+=mv; r.turn=q.curve>2.2?1:q.curve<-2.2?-1:0; r.d+=r.v*dt;
     if(!r.fin&&r.d>=LAPS*LEN)r.fin=S.t;
@@ -1359,10 +1360,10 @@ function engineSound(ac,out,noise){
         const n=Math.random()<.35?3:1;for(let i=0;i<n;i++)pop(t+i*.045+Math.random()*.02,(.2+Math.random()*.45)*(.5+.5*r));
         next=t+.07+Math.random()*POPS}},
     quiet:0,
-    shift(t,way,rpm){
-      const g=shut.gain;g.cancelScheduledValues(t);this.quiet=t+CUT+.12;
-      if(way>0){to(g,.22,t,.012);to(g,1.25,t+CUT-.05,.015);to(g,1,t+CUT+.08,.06);if(rpm>2500)[.03,.07,.12,.18].forEach((d,i)=>pop(t+d+Math.random()*.02,(i?.14:.24)+(i?.16:.32)*rpm/REDLINE))}
-      else{to(g,.35,t,.012);to(g,1.35,t+.08,.03);to(g,1,t+CUT,.06);if(rpm>2500)for(let i=0;i<3;i++)pop(t+.1+i*.05+Math.random()*.03,.1+Math.random()*.2)}
+    shift(t,way,rpm,cut){
+      const g=shut.gain;g.cancelScheduledValues(t);this.quiet=t+cut+.12;
+      if(way>0){to(g,.22,t,.012);to(g,1.25,t+cut-.05,.015);to(g,1,t+cut+.08,.06);if(rpm>2500)[.12,.3,.5,.75].map(q=>q*cut).forEach((d,i)=>pop(t+d+Math.random()*.02,(i?.14:.24)+(i?.16:.32)*rpm/REDLINE))}
+      else{to(g,.35,t,.012);to(g,1.35,t+.08,.03);to(g,1,t+cut,.06);if(rpm>2500)for(let i=0;i<3;i++)pop(t+cut*(.4+i*.2)+Math.random()*.03,.1+Math.random()*.2)}
     }};
 }
 let ac,motor,windG,hiss,out,muted=false;
@@ -1382,7 +1383,7 @@ function hum(){
 }
 function beep(f,t){if(!ac||S.mode==='demo')return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.3,n);g.gain.exponentialRampToValueAtTime(.001,n+t);o.connect(g).connect(out);o.start();o.stop(n+t)}
 function thud(){if(!ac||S.mode==='demo')return;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),n=ac.currentTime;s.buffer=hiss;f.type='lowpass';f.frequency.value=420;g.gain.setValueAtTime(.9,n);g.gain.exponentialRampToValueAtTime(.001,n+.3);s.connect(f).connect(g).connect(out);s.start(n,Math.random());s.stop(n+.3)}
-function clunk(way){if(!ac||S.mode==='demo'||S.over)return;motor.shift(ac.currentTime,way,S.p.rpm);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),n=ac.currentTime;s.buffer=hiss;f.type='bandpass';f.frequency.value=1500;f.Q.value=2;g.gain.setValueAtTime(.12,n);g.gain.exponentialRampToValueAtTime(.001,n+.07);s.connect(f).connect(g).connect(out);s.start(n,Math.random());s.stop(n+.08)}
+function clunk(way){if(!ac||S.mode==='demo'||S.over)return;motor.shift(ac.currentTime,way,S.p.rpm,S.p.cut);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),n=ac.currentTime;s.buffer=hiss;f.type='bandpass';f.frequency.value=1500;f.Q.value=2;g.gain.setValueAtTime(.12,n);g.gain.exponentialRampToValueAtTime(.001,n+.07);s.connect(f).connect(g).connect(out);s.start(n,Math.random());s.stop(n+.08)}
 function mute(v){muted=v;$('bMute').textContent=v?'Sound off':'Sound on';if(out)out.gain.value=v?0:.5;try{localStorage.setItem('corniche-mute',v?'1':'0')}catch{}}
 
 /* ---------- Interface ---------- */
