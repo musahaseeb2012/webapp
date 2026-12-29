@@ -61,7 +61,7 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 `racing.html` is a self-contained arcade racer, separate from the to-do app. Run `npm start` and open
 `http://localhost:3000/racing.html`, or open the file directly in a browser.
 
-- Arrows or WASD drive, Space nitro, P pause, M sound. Touch controls appear on phones: hold Gas, and slide the thumb to Brake or Nitro.
+- Arrows or WASD drive, Space nitro, P pause, M sound. Touch controls appear on phones: steer with the joystick (`DEAD`, `CURVE` set its feel), hold Gas, and slide the thumb to Brake or Nitro.
 - Five sharp turns a lap need braking; a sign gives the speed and gear. The third number of each `part(...)` in the course sets how sharp a bend is.
 - Tyres smoke and leave rubber on the road near the limit in sharp turns and under hard braking (`slide`).
 - On phones there is no motion blur, and if frames come slowly the game drops effects one at a time before it lowers sharpness (`lighten`).
