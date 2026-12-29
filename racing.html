@@ -54,6 +54,7 @@ h1,h2,.num{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:40
 #pads #stick button{width:64px;line-height:1.1}body:not(.manual) #stick{display:none!important}
 #pads button{pointer-events:auto;touch-action:none;background:#07343fa8;color:#fff;border:2px solid #ffffffa0;border-radius:18px;width:78px;height:78px;padding:0;-webkit-touch-callout:none}
 #pads svg{width:34px;height:34px;fill:#fff;display:block;margin:auto}
+#pads #pG{background:#2f8f4e;border-color:#fff}
 #pads #pN{background:var(--sun);color:var(--ink);border-color:#fff}
 #pads button.down{transform:scale(.93);filter:brightness(1.25)}
 
@@ -86,7 +87,9 @@ li.me{background:var(--red);color:#fff;font-weight:700}li.me i{background:#fff!i
 @media(max-height:460px){#msg{top:43%}
   #menu h1{font-size:44px;margin-top:0}#menu p{margin-bottom:8px}#menu>div{padding:12px 16px}#menu .keys{margin-top:8px}
   .card{align-items:start}.card>div{width:min(640px,100%);padding:16px}ol{columns:2}
-  .touch #dash{right:auto;left:var(--l);top:calc(var(--t) + 100px);width:200px}}
+  .touch #dash{right:auto;left:var(--l);top:calc(var(--t) + 100px);width:200px}
+  #pads #pedals{display:grid;grid-template-columns:auto auto}#pads #pG{grid-area:1/2/3/3;height:100%}}
+@media(max-height:350px){.touch #dash{width:160px}}
 /* Same noise on every panel, button and bar; the script fills in the images */
 button,#menu>div,.card>div,.row span,#place,#clock,#tank,#tank i,#lights,#lights i,#menu h1,li.me{background-image:var(--grain,none),var(--pa,none),var(--pb,none)!important;background-size:512px,610px,377px!important}
 #menu h1{background-color:var(--paper);color:transparent;-webkit-background-clip:text;background-clip:text;text-shadow:none;filter:drop-shadow(0 .05em 0 var(--red)) drop-shadow(0 .045em 0 var(--ink));padding:0 .12em .04em}
@@ -107,7 +110,7 @@ button,#menu>div,.card>div,.row span,#place,#clock,#tank,#tank i,#lights,#lights
   <div id="pads">
     <div><button id="pL" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M17 3v18L4 12z"/></svg></button><button id="pR" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M7 3v18l13-9z"/></svg></button></div>
     <div class="right"><div id="stick"><button id="pU" aria-label="Gear up">Gear<br>up</button><button id="pD" aria-label="Gear down">Gear<br>down</button></div>
-    <div><button id="pN">Nitro</button><button id="pB">Brake</button></div></div>
+    <div id="pedals"><button id="pN">Nitro</button><button id="pB">Brake</button><button id="pG">Gas</button></div></div>
   </div>
 </section>
 
@@ -126,7 +129,7 @@ button,#menu>div,.card>div,.row span,#place,#clock,#tank,#tank i,#lights,#lights
       <button class="go" id="bStart">Start race</button>
     </div>
     <p class="keys kb"><b>Arrows or WASD</b> drive, <b>E</b> gear up, <b>Q</b> gear down, <b>Space</b> nitro, <b>P</b> pause, <b>M</b> sound. Brake for the sharp turns. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
-    <p class="keys tc">The car accelerates by itself. Steer with your left thumb, brake, nitro and gears with your right. Brake for the sharp turns. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
+    <p class="keys tc">Steer with your left thumb. Hold Gas with your right, and slide it to Brake for the sharp turns or to Nitro for a boost. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
   </div>
 </main>
 
@@ -746,7 +749,7 @@ function pilot(){ // drives the demo, and the car after the flag
 function input(){
   const touch=document.body.classList.contains('touch');
   return{l:keys.ArrowLeft||keys.KeyA||keys.pL,r:keys.ArrowRight||keys.KeyD||keys.pR,
-    brake:keys.ArrowDown||keys.KeyS||keys.pB,gas:keys.ArrowUp||keys.KeyW||(touch&&!keys.pB),nitro:keys.Space||keys.ShiftLeft||keys.ShiftRight||keys.pN};
+    brake:keys.ArrowDown||keys.KeyS||keys.pB,gas:keys.ArrowUp||keys.KeyW||keys.pG||(touch&&keys.pN),nitro:keys.Space||keys.ShiftLeft||keys.ShiftRight||keys.pN};
 }
 /* ---------- Gearbox ----------
    Each gear has a top speed. Pull is strongest from the middle of the rev range up; too low and the engine labours,
@@ -793,6 +796,7 @@ function step(dt,forced){
     return;
   }
   S.t+=dt;
+  if(!forced&&!S.told&&S.mode==='race'&&S.t>1.5&&p.v<1&&document.body.classList.contains('touch')){S.told=true;say('Hold Gas',2)}
   const auto=S.mode==='demo'||p.fin, k=forced||(auto?pilot():input());
   const s=at(p.d),pct=p.v/MAX,off=Math.abs(p.x)>1.02;
   // Nitro
@@ -1465,7 +1469,7 @@ function hud(dt){
 }
 let paused=false;
 function show(id){for(const k of['menu','pause','done'])$(k).hidden=k!==id;$('hud').hidden=S.mode==='demo'||id==='done';}
-function clearKeys(){for(const k in keys)keys[k]=false;document.querySelectorAll('.down').forEach(e=>e.classList.remove('down'))}
+function clearKeys(){thumbs.clear();for(const k in keys)keys[k]=false;document.querySelectorAll('.down').forEach(e=>e.classList.remove('down'))}
 function start(){audio();const lvl=+document.querySelector('[name=lvl]:checked').value;try{localStorage.setItem('corniche-lvl',lvl)}catch{}
   const manual=$('boxM').checked;try{localStorage.setItem('corniche-box',manual?'m':'a')}catch{}document.body.classList.toggle('manual',manual);
   newRace(lvl,'race',manual);paused=false;dust.length=0;clearKeys();$('msg').textContent='';show();cv.focus()}
@@ -1506,9 +1510,13 @@ for(const k of['gesturestart','dblclick'])document.addEventListener(k,e=>e.preve
 const touchOn=()=>document.body.classList.add('touch');
 if(matchMedia('(pointer:coarse)').matches)touchOn();
 addEventListener('touchstart',touchOn,{once:true,passive:true});
-for(const id of['pL','pR','pN','pB']){const e=$(id);
-  e.onpointerdown=v=>{v.preventDefault();try{e.setPointerCapture(v.pointerId)}catch{}keys[id]=true;e.classList.add('down')};
-  e.onpointerup=e.onpointercancel=e.onlostpointercapture=()=>{keys[id]=false;e.classList.remove('down')};
+/* Hold a pad, or slide a thumb from one to its neighbour without lifting. In the gap between two, the last one stays down. */
+const thumbs=new Map(),SETS=[['pL','pR'],['pG','pB','pN']];
+function press(){for(const id of SETS.flat()){const on=[...thumbs.values()].includes(id);keys[id]=on;$(id).classList.toggle('down',on)}}
+for(const set of SETS)for(const id of set){const e=$(id);
+  e.onpointerdown=v=>{v.preventDefault();try{e.setPointerCapture(v.pointerId)}catch{}thumbs.set(v.pointerId,id);press()};
+  e.onpointermove=v=>{const was=thumbs.get(v.pointerId);if(!was)return;const to=document.elementFromPoint(v.clientX,v.clientY)?.closest('button')?.id;if(to!==was&&set.includes(to)){thumbs.set(v.pointerId,to);press()}};
+  e.onpointerup=e.onpointercancel=e.onlostpointercapture=v=>{thumbs.delete(v.pointerId);press()};
   e.oncontextmenu=v=>v.preventDefault()}
 
 for(const[id,way]of[['pU',1],['pD',-1]]){const e=$(id);
