@@ -38,6 +38,8 @@ h1,h2,.num{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:40
 #tank{height:14px;background:#07343fa0;border-radius:7px;overflow:hidden;margin-top:4px}
 #tank i{display:block;height:100%;background:var(--sun);transform-origin:left;border-radius:7px}
 #msg{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:clamp(34px,7vw,64px)}
+#turn{position:absolute;left:50%;top:calc(var(--t) + 84px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:var(--sun);color:var(--ink);text-shadow:none;border-radius:10px;padding:6px 14px;font-size:20px;line-height:1.1;white-space:nowrap}
+#turn svg{width:34px;height:34px;fill:currentColor}#turn.left svg{transform:scaleX(-1)}#turn.fast{background:var(--red);color:#fff}
 #lights{position:absolute;left:50%;top:22%;transform:translateX(-50%);display:flex;gap:12px;background:var(--ink);padding:12px 16px;border-radius:12px}
 #lights i{width:clamp(34px,6vw,54px);aspect-ratio:1;border-radius:50%;background:#1c4b56}
 #lights i.on{background:#ff3b28;box-shadow:0 0 22px #ff3b28}#lights.go i{background:#7dff9a;box-shadow:0 0 22px #7dff9a}
@@ -78,8 +80,8 @@ li{display:grid;grid-template-columns:30px 18px 1fr auto;gap:8px;align-items:cen
 li i{width:14px;height:14px;border-radius:4px;box-shadow:0 0 0 1px #07343f60}
 li.me{background:var(--red);color:#fff;font-weight:700}li.me i{background:#fff!important}
 @media(max-width:350px){#pads div{gap:6px}#pads button{width:68px}#pads #stick button{width:58px}.row span{padding:0 11px}}
-@media(max-width:600px){#lights{left:var(--l);top:calc(var(--t) + 160px);transform:none;gap:10px;padding:12px}#strip{left:16px;right:16px;top:calc(var(--t) + 138px)}}
-@media(max-height:460px){
+@media(max-width:600px){#turn{left:var(--l);top:calc(var(--t) + 160px);transform:none;display:grid;grid-template-columns:auto auto;padding:6px 10px;gap:0 8px;font-size:16px}#turn svg{width:28px;height:28px;grid-row:span 2}#turn[hidden]{display:none}#lights{left:var(--l);top:calc(var(--t) + 160px);transform:none;gap:10px;padding:12px}#strip{left:16px;right:16px;top:calc(var(--t) + 138px)}}
+@media(max-height:460px){#msg{top:43%}
   #menu h1{font-size:44px;margin-top:0}#menu p{margin-bottom:8px}#menu>div{padding:12px 16px}#menu .keys{margin-top:8px}
   .card{align-items:start}.card>div{width:min(640px,100%);padding:16px}ol{columns:2}
   .touch #dash{right:auto;left:var(--l);top:calc(var(--t) + 100px);width:200px}}
@@ -97,6 +99,7 @@ button,#menu>div,.card>div,.row span,#place,#clock,#tank,#tank i,#lights,#lights
   <div id="tools"><button id="bMute">Sound on</button><button id="bPause">Pause</button></div>
   <div id="clock"><div class="num" id="time">0:00.0</div><div id="best"></div></div>
   <div id="lights" hidden><i></i><i></i><i></i></div>
+  <div id="turn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-8a5 5 0 0 1 5-5h5V3l8 7-8 7v-5H9a1 1 0 0 0-1 1v8z"/></svg><b></b><b></b></div>
   <div id="msg" class="num" role="status"></div>
   <div id="dash"><div id="dials"></div><div id="nos">Nitro<div id="tank"><i></i></div></div></div>
   <div id="pads">
@@ -120,8 +123,8 @@ button,#menu>div,.card>div,.row span,#place,#clock,#tank,#tank i,#lights,#lights
       <label><input type="radio" name="box" id="boxA" value="a"><span>Automatic</span></label>
       <button class="go" id="bStart">Start race</button>
     </div>
-    <p class="keys kb"><b>Arrows or WASD</b> drive, <b>E</b> gear up, <b>Q</b> gear down, <b>Space</b> nitro, <b>P</b> pause, <b>M</b> sound. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
-    <p class="keys tc">The car accelerates by itself. Steer with your left thumb, brake, nitro and gears with your right. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
+    <p class="keys kb"><b>Arrows or WASD</b> drive, <b>E</b> gear up, <b>Q</b> gear down, <b>Space</b> nitro, <b>P</b> pause, <b>M</b> sound. Brake for the sharp turns. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
+    <p class="keys tc">The car accelerates by itself. Steer with your left thumb, brake, nitro and gears with your right. Brake for the sharp turns. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
   </div>
 </main>
 
@@ -155,15 +158,22 @@ function part(enter,hold,leave,curve,dy,zone){
 }
 // zone: s = sea on the right, h = olive hills, t = town
 part(40,60,40,0,0,'t');   part(40,50,40,2.5,600,'t');  part(30,60,40,-4,900,'s');
-part(40,70,40,3,-700,'s'); part(30,40,30,0,500,'s');    part(35,60,35,5.5,300,'s');
-part(30,50,30,-3,1500,'h');part(40,40,40,0,-1300,'h'); part(40,60,40,-5.5,300,'h');
-part(30,40,30,4,900,'h');  part(30,60,30,0,-1500,'h');  part(40,70,40,-2.5,700,'s');
-part(35,55,35,6,-500,'s'); part(40,80,40,0,800,'s');    part(40,60,40,-4.5,-900,'t');
-part(30,40,30,3.5,300,'t');part(50,60,50,0,-endY,'t');
+part(40,70,40,3,-700,'s'); part(30,40,30,0,500,'s');    part(35,50,35,8,300,'s');
+part(30,50,30,-3,1500,'h');part(40,40,40,0,-1300,'h'); part(30,45,30,-10,300,'h');
+part(30,40,30,4,900,'h');  part(40,90,40,0,-1500,'h');  part(40,70,40,-2.5,700,'s');
+part(30,45,30,9,-500,'s'); part(40,140,40,0,800,'s');   part(28,38,28,-12,-900,'t');
+part(30,40,30,3.5,300,'t');part(30,60,30,0,0,'t');       part(30,40,30,7.5,200,'t');
+part(50,110,50,0,-endY,'t');
 const N=segs.length, LEN=N*SEG, at=z=>segs[Math.floor(mod(z,LEN)/SEG)%N];
+// Sharp turns: above HOLD / curve of top speed the car cannot be held on the road, however hard it is steered.
+const HOLD=5.26, corner=q=>MAX*Math.min(1.3,HOLD/Math.max(1,Math.abs(q.curve)));
+const safe=new Float32Array(N).fill(MAX*1.3); // fastest speed at each point that still leaves room to brake for what is ahead
+for(let i=N*2;i-->0;){const q=i%N;safe[q]=Math.min(corner(segs[q]),Math.sqrt(safe[(q+1)%N]**2+2*MAX*.5*SEG))}
+const turns=[];segs.forEach((q,i)=>{if(Math.abs(q.curve)<6)return;let t=turns[turns.length-1];if(!t||t.b!==i-1)turns.push(t={a:i,b:i,c:0});t.b=i;if(Math.abs(q.curve)>Math.abs(t.c))t.c=q.curve});
 const put=(i,k,x,w)=>segs[mod(i,N)].items.push({k,x,w});
 for(let i=8;i<N;i++){
   const s=segs[i],side=rnd()<.5?-1:1;
+  if(Math.abs(s.curve)>6&&i%5===0){put(i,s.curve>0?'arrowR':'arrowL',s.curve>0?-1.45:1.45,860);continue}
   if(Math.abs(s.curve)>3.4&&i%8===0){put(i,s.curve>0?'arrowR':'arrowL',s.curve>0?-1.35:1.35,620);continue}
   if(s.zone==='s'){
     if(i%14===0)put(i,'palm',1.45,1500);
@@ -682,8 +692,8 @@ function album(id,done){ // one angle at a time, so the game keeps running meanw
 
 /* ---------- Race state: plain JSON, so it can survive a page update ---------- */
 let S=null, best={};
-try{best=JSON.parse(localStorage.getItem('corniche-best'))||{}}catch{}
-const LEVEL=[{base:.80,step:.0145,band:.04},{base:.875,step:.0115,band:.04},{base:.93,step:.0095,band:.035}];
+try{best=JSON.parse(localStorage.getItem('corniche-best-2'))||{}}catch{}
+const LEVEL=[{base:.70,step:.0165,band:.04},{base:.82,step:.0135,band:.04},{base:.93,step:.0095,band:.035}];
 function newRace(lvl,mode,manual=false){
   const slot=n=>({x:n%2?.48:-.48,d:-900-n*620});
   const cars=[];
@@ -699,7 +709,7 @@ const say=(m,t=1.3)=>{$('msg').textContent=m;msgT=t};
 function pilot(){ // drives the demo, and the car after the flag
   const p=S.p,s=at(p.d+p.v*.35);let tx=clamp(s.curve*.07,-.45,.45);
   for(const k of S.cars){const dz=k.d-p.d;if(dz>0&&dz<3500&&Math.abs(k.x-tx)<.42)tx=k.x>0?k.x-.6:k.x+.6}
-  const e=tx-p.x;return{l:e<-.04,r:e>.04,gas:true,brake:Math.abs(s.curve)>5&&p.v>MAX*.86,nitro:false};
+  const e=tx-p.x;return{l:e<-.04,r:e>.04,gas:true,brake:p.v>safe[Math.floor(mod(p.d+p.v*.12,LEN)/SEG)%N]*.97,nitro:false};
 }
 function input(){
   const touch=document.body.classList.contains('touch');
@@ -739,7 +749,7 @@ function gearbox(dt,auto){ // returns how hard the engine pulls
   p.low=p.gear&&v<.3?p.low+dt:0;
   if(p.low>.7){p.low=-3;say(document.body.classList.contains('touch')?'Gear down':'Press Q to shift down',1.2)}
   if(p.cut)return 0;
-  return PULL[p.gear]*(p.gear&&v<.55?.1+.9*(v/.55)**2:1);
+  return PULL[p.gear]*(p.gear&&v<.62?.08+.92*(v/.62)**3:1);
 }
 function step(dt,forced){
   const p=S.p;
@@ -766,9 +776,9 @@ function step(dt,forced){
   const ease=S.manual?EASE:1,own=S.manual&&!auto,pull=gearbox(dt,!own);if(own)top=Math.min(top,MAX*GEARS[p.gear]);
   p.brake=!!k.brake;
   if(k.brake)p.v-=MAX*.75*dt;
-  else if(k.gas&&p.v<top)p.v=Math.min(top,p.v+MAX*dt*pull*ease*(p.boost?.36:.34*HASTE*(1.15-pct*.85)));
+  else if(k.gas&&p.v<top)p.v=Math.min(top,p.v+MAX*dt*pull*ease*(off?.35:1)*(p.boost?.36:.34*HASTE*(1.15-pct*.85)));
   else p.v-=MAX*(p.v>top&&k.gas?.12:.2*HASTE*ease)*dt;
-  if(off&&p.v>MAX*.32)p.v-=MAX*.85*dt;
+  if(off&&p.v>MAX*.2)p.v-=MAX*1.1*dt; // sand and grass: braking for the turn has to be the quicker way round
   p.v=clamp(p.v,0,MAX*1.25); spin(dt,!!k.gas&&!k.brake,own); p.x=clamp(p.x,-2.1,s.zone==='s'?1.28:2.1);
   const before=p.d; p.d+=p.v*dt;
   S.bg+=s.curve*pct*dt*.02; S.shake=Math.max(0,S.shake-dt*2.5);
@@ -777,7 +787,7 @@ function step(dt,forced){
     const q=segs[mod(i,N)],lap=Math.floor(i/N);
     if(off)for(const o of q.items){
       const half=(o.k==='villa'?.42:o.k==='rock'?.4:o.k[0]==='a'?.45:.1)*o.w/ROAD;
-      if(Math.abs(o.x-p.x)<half+CARX*.45){p.v*=.45;p.x+=p.x>0?-.12:.12;S.shake=1;thud();break}
+      if(Math.abs(o.x-p.x)<half+CARX*.45){p.v*=S.manual?.4:.12;p.x+=p.x>0?-.12:.12;S.shake=1;thud();break}
     }
     if(cans[q.i]!==undefined&&S.took[q.i]!==lap&&Math.abs(cans[q.i]-p.x)<.27){S.took[q.i]=lap;p.nitro=Math.min(1,p.nitro+.35);if(!auto){beep(880,.1);say('Nitro +',.7)}}
   }
@@ -785,7 +795,8 @@ function step(dt,forced){
   p.draft=false;
   for(const r of S.cars){
     const q=at(r.d+r.v*.25), gap=p.d-r.d, L=LEVEL[S.lvl];
-    let want=MAX*top0*(r.pace+clamp(gap/60000,-1,1)*L.band)*(1-Math.max(0,Math.abs(q.curve)-3)*.035);
+    let want=MAX*top0*(r.pace+clamp(gap/60000,-1,1)*L.band);
+    want=Math.min(want,safe[Math.floor(mod(r.d+r.v*.1,LEN)/SEG)%N]*(.15+.89*r.pace)); // they brake for sharp turns too
     r.wait-=dt;
     if(r.wait<=0){r.wait=1.5+Math.random()*2.5;r.tx=clamp(q.curve*.09+(Math.random()-.5)*1.1,-.75,.75)}
     for(const o of[...S.cars,p]){ // look for slower cars ahead
@@ -794,7 +805,7 @@ function step(dt,forced){
         if(dz<900)want=Math.min(want,o.v*.96);
         r.tx=clamp(o.x>0?o.x-.55:o.x+.55,-.8,.8);r.wait=1}
     }
-    r.v+=clamp(want-r.v,-MAX*.6*dt,MAX*.3*HASTE*ease*(1.15-r.v/MAX*.8)*dt);
+    r.v+=clamp(want-r.v,-MAX*.6*dt,MAX*.3*HASTE*ease*(.3+.7*r.pace)*(1.15-r.v/MAX*.8)*dt);
     const mv=clamp(r.tx-r.x,-.55*dt,.55*dt)*Math.min(1,r.v/(MAX*.3));
     r.x+=mv; r.turn=q.curve>2.2?1:q.curve<-2.2?-1:0; r.d+=r.v*dt;
     if(!r.fin&&r.d>=LAPS*LEN)r.fin=S.t;
@@ -1254,7 +1265,7 @@ function hero(dt){
   const p=S.p,w=CARW/PZ*CAMD*U,k=w/360,off=Math.abs(p.x)>1.02,pct=p.v/MAX;
   const bob=calm?0:(Math.random()-.5)*pct*(off?7:1.6),y=base+30*U/CAMH;
   // Dust, tyre smoke
-  const slip=Math.abs(at(p.d).curve)>4&&pct>.8;
+  const slip=Math.abs(at(p.d).curve)*pct>4.2;
   if(dt&&pct>.1&&(off||slip)&&!calm)for(const m of[-1,1])dust.push({x:W/2+m*w*.38,y:y-6,vx:(Math.random()-.5)*90-p.turn*60,vy:-30-Math.random()*70,r:w*.05,a:.6,n:Math.random()*4|0,c:off?'#d9b98c':'#eef4f2'});
   c.save();c.translate(W/2,y+bob);c.rotate(p.turn*pct*.025);c.scale(k,k);c.translate(-180,-222);
   hg.setTransform(2,0,0,2,0,0);hg.clearRect(0,0,360,300);
@@ -1408,6 +1419,10 @@ function hud(dt){
   put1('gear',String(p.gear+1));point('tach',p.rpm/8000);point('speedo',p.v/MAX*260/320);$('dash').classList.toggle('up',S.manual&&!p.fin&&p.gear<TOP&&revs(p)>.88);
   const pr=d=>clamp(d/(LEN*LAPS),0,1)*100+'%';S.cars.forEach((r,i)=>dots[i].style.left=pr(r.d));dots[11].style.left=pr(p.d);
   if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';
+  // Sharp turn coming: show the speed to be down to, in red while the car is too fast to make it
+  const i=Math.floor(mod(p.d,LEN)/SEG),t=p.fin?0:turns.find(t=>mod(t.a-i,N)<150||i>=t.a&&i<(t.a+t.b)/2),e=$('turn');e.hidden=!t||S.cd>0;
+  if(t){const v=corner({curve:t.c}),g=GEARS.findIndex(q=>q*.95*MAX>v);e.classList.toggle('left',t.c<0);e.classList.toggle('fast',p.v>safe[(i+6)%N]*1.04);
+    const m=[`${Math.floor(v/MAX*26)*10} km/h`,S.manual?'Gear '+(g+1):''];m.forEach((q,j)=>{const b=e.children[j+1];if(b.textContent!==q)b.textContent=q})}
   const l=$('lights');l.hidden=S.cd<=0&&S.t>.8;l.classList.toggle('go',S.cd<=0);
   [...l.children].forEach((e,i)=>e.classList.toggle('on',S.cd>0&&S.cd<=3-i));
 }
@@ -1424,7 +1439,7 @@ function results(){
   // rivals ahead at the flag keep their place
   rows.push({n:'You',col:COL[0],t:p.fin,me:1});rows.sort((a,b)=>a.t-b.t);
   const place=rows.findIndex(r=>r.me)+1,lap=Math.min(...S.laps),k=(S.manual?'m':'l')+S.lvl,old=best[k],rec=!old||p.fin<old;
-  if(rec){best[k]=p.fin;try{localStorage.setItem('corniche-best',JSON.stringify(best))}catch{}}
+  if(rec){best[k]=p.fin;try{localStorage.setItem('corniche-best-2',JSON.stringify(best))}catch{}}
   const th=['th','st','nd','rd'][place<4?place:0];
   $('rTitle').textContent=place===1?'You won the race':`You finished ${place}${th}`;
   $('rSub').textContent=`Best lap ${fmt(lap)}. `+(rec?(old?'New personal best, '+fmt(old-p.fin)+' faster.':`First ${S.manual?'manual':'automatic'} time set at this level.`):`Personal best is ${fmt(old)}.`);
@@ -1496,7 +1511,7 @@ function boot(d){
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,shift,revs,engineSound,start,draw,LEN,MAX}; // for automated checks
+window.racing={get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,safe,turns,segs,shift,revs,engineSound,start,draw,LEN,MAX}; // for automated checks
 }
 </script>
 </body>
