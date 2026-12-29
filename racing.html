@@ -12,6 +12,8 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;background:#3fb3c9;color:var(--ink);font:500 17px/1.4 "Saira Semi Condensed","Arial Narrow",sans-serif;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#view,#hud{touch-action:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
 button{font:inherit;font-weight:700;color:var(--ink);background:var(--paper);border:0;border-radius:8px;min-height:44px;padding:8px 16px;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
@@ -30,10 +32,10 @@ h1,h2,.num{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:40
 #strip i{position:absolute;top:-4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:2px solid #fff}
 #strip i:last-child{top:-8px;width:20px;height:20px;margin-left:-10px;border-width:3px}
 #dash{position:absolute;right:var(--r);bottom:var(--b);width:clamp(236px,28vw,372px)}
-#dials{display:flex;gap:6px}#dials svg{flex:1;width:0;display:block;filter:drop-shadow(0 3px 5px #07343f80)}
+#dials{display:flex;gap:6px}#dials div{position:relative;flex:1;aspect-ratio:1;border-radius:50%;box-shadow:0 3px 6px #07343f80}#dials svg{position:absolute;inset:0;width:100%;height:100%;display:block}#dials .needle{will-change:transform}
 #dials text{font-family:"Saira Semi Condensed","Arial Narrow",sans-serif;font-weight:700;font-size:20px;fill:#fff7e8;text-anchor:middle;text-shadow:none}
 #dials .unit{font-size:13px;font-weight:500;fill:#fff7e8b0}#dials .big{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:400;font-size:44px}
-#dials #kmh{font-size:37px}#dash.up #dials #gear{fill:#ff6a55}.touch #dials .unit{display:none}#dials #gear{fill:var(--sun);font-size:50px}#dials .led{fill:#3a1512}#dash.up .led{fill:#ff3b28;filter:drop-shadow(0 0 7px #ff3b28)}
+#dials #kmh{font-size:37px}#dash.up #dials #gear{fill:#ff6a55}.touch #dials .unit{display:none}#dials #gear{fill:var(--sun);font-size:50px}#dials .led{fill:#3a1512}#dash.up .led{fill:#ff3b28;stroke:#ff3b2870;stroke-width:6}
 #nos{display:flex;align-items:center;gap:8px;font-size:15px;line-height:1;margin-top:6px}#nos #tank{flex:1;margin:0}
 #tank{height:14px;background:#07343fa0;border-radius:7px;overflow:hidden;margin-top:4px}
 #tank i{display:block;height:100%;background:var(--sun);transform-origin:left;border-radius:7px}
@@ -549,6 +551,7 @@ function buildCar(){
   return{data:new Float32Array(out),idx:new Uint32Array(idx),parts,tri};
 }
 const COAT=.32; // how mirror-like the clear coat is seen straight on; real lacquer is .04, this is showroom polish
+const phone=matchMedia('(pointer:coarse)').matches;
 let garage=null, live=true, coarse=false; // the renderer once ready; live: draw the player's car in 3D each frame; coarse: fewer rival angles
 function openGarage(){
   const CW=640,CH=420,cv=document.createElement('canvas');cv.width=CW;cv.height=CH;
@@ -1382,7 +1385,8 @@ function engineSound(ac,out,noise){
   for(let n=1;n<N;n++){const a=n%8===0?.62/(n/8)**.95:n%4===0?1/(n/4)**.9:n%2===0?.34/(n/2)**.6:.05;const q=n*n*2.4;re[n]=a*Math.cos(q);im[n]=a*Math.sin(q)}
   const wave=ac.createPeriodicWave(re,im),G=v=>{const g=ac.createGain();g.gain.value=v;return g},F=(type,f,q)=>{const b=ac.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;return b};
   const drive=G(1.6),grit=ac.createWaveShaper(),tone=F('lowpass',800,.8),pipe=F('peaking',150,.8),body=G(0),shut=G(1),lim=G(1),osc=[[1,1],[1.006,.18]].map(([m,v])=>{const o=ac.createOscillator(),g=G(v);o.setPeriodicWave(wave);o.connect(g).connect(drive);o.start();return[o,m]});
-  pipe.gain.value=8;grit.curve=Float32Array.from({length:513},(_,i)=>Math.tanh((i/256-1)*2.2));
+  pipe.gain.value=phone?3:8; // a phone's speaker has no bass: move the weight up to where it can be heard
+  grit.curve=Float32Array.from({length:513},(_,i)=>Math.tanh((i/256-1)*2.2));
   drive.connect(grit).connect(pipe).connect(tone).connect(body).connect(shut).connect(lim).connect(out);
   const air=ac.createBufferSource(),af=F('bandpass',1800,.7),ag=G(0);air.buffer=noise;air.loop=true;air.connect(af).connect(ag).connect(shut);air.start(); // intake roar
   const POPS=.2;let next=0; // POPS: longest wait between pops; smaller means more
@@ -1394,7 +1398,7 @@ function engineSound(ac,out,noise){
   return{
     set(t,rpm,gas,limit,boost,on){
       const r=rpm/REDLINE;for(const[o,m]of osc)to(o.frequency,rpm/120*m,t,.012);
-      to(tone.frequency,240+r*(gas?1900:800)+(boost?700:0),t,.04);
+      to(tone.frequency,(phone?900:240)+r*(gas?1900:800)+(boost?700:0),t,.04);
       to(body.gain,on?(.06+.13*r)*(gas?1:.5):0,t,.035);to(ag.gain,on&&gas?.025*r*r:0,t,.04);af.frequency.setTargetAtTime(900+1800*r,t,.05);
       to(lim.gain,limit&&t*13%1<.4?.3:1,t,.006);
       if(gas||!on||rpm<2600)next=t+.08;
@@ -1411,6 +1415,7 @@ function engineSound(ac,out,noise){
 let ac,motor,windG,hiss,out,muted=false;
 try{muted=localStorage.getItem('corniche-mute')==='1'}catch{}
 function audio(){
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{} // on an iPhone, play even with the ring switch on silent
   if(ac){ac.resume();return}
   try{
     ac=new(window.AudioContext||window.webkitAudioContext)();out=ac.createGain();out.gain.value=muted?0:.5;out.connect(ac.destination);
@@ -1436,12 +1441,13 @@ function dial(id,max,step,label,red,inside){ // a round gauge: 270 degrees of sc
   const A=v=>(-135+270*v/max)*Math.PI/180,P=(v,R)=>`${(100+Math.sin(A(v))*R).toFixed(1)} ${(100-Math.cos(A(v))*R).toFixed(1)}`;let t='';
   for(let i=0;i<=max/step*2;i++){const v=i*step/2,big=i%2===0;t+=`<path d="M${P(v,88)}L${P(v,big?74:80)}" stroke="${red&&v>=red?'#ff4a38':'#fff7e8'}" stroke-width="${big?4:2}"/>`;
     if(big){const[x,y]=P(v,60).split(' ');t+=`<text x="${x}" y="${+y+7}">${label(v)}</text>`}}
-  return`<svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="${id}b" x2="0" y2="1"><stop stop-color="#f4f1ea"/><stop offset=".45" stop-color="#7d8588"/><stop offset="1" stop-color="#d9d6cf"/></linearGradient><radialGradient id="${id}f"><stop stop-color="#26323a"/><stop offset="1" stop-color="#0c1216"/></radialGradient></defs>
-<circle cx="100" cy="100" r="99" fill="url(#${id}b)"/><circle cx="100" cy="100" r="93" fill="url(#${id}f)"/>${red?`<path d="M${P(red,86)}A86 86 0 0 1 ${P(max,86)}" fill="none" stroke="#e63422" stroke-width="7"/>`:''}${t}${inside}
-<g id="${id}"><path d="M97 122L98.6 20h2.8L103 122z" fill="#ff5a2e"/></g><circle cx="100" cy="100" r="11" fill="#1b2328" stroke="#7d8588" stroke-width="2"/></svg>`}
+  const svg=(q,a='')=>`<svg viewBox="0 0 200 200" aria-hidden="true"${a}>${q}</svg>`;
+  return'<div>'+svg(`<defs><linearGradient id="${id}b" x2="0" y2="1"><stop stop-color="#f4f1ea"/><stop offset=".45" stop-color="#7d8588"/><stop offset="1" stop-color="#d9d6cf"/></linearGradient><radialGradient id="${id}f"><stop stop-color="#26323a"/><stop offset="1" stop-color="#0c1216"/></radialGradient></defs>
+<circle cx="100" cy="100" r="99" fill="url(#${id}b)"/><circle cx="100" cy="100" r="93" fill="url(#${id}f)"/>${red?`<path d="M${P(red,86)}A86 86 0 0 1 ${P(max,86)}" fill="none" stroke="#e63422" stroke-width="7"/>`:''}${t}`)+svg(inside)
+    +svg('<path d="M97 122L98.6 20h2.8L103 122z" fill="#ff5a2e"/><circle cx="100" cy="100" r="11" fill="#1b2328" stroke="#7d8588" stroke-width="2"/>',` id="${id}" class="needle"`)+'</div>'}
 $('dials').innerHTML=dial('tach',8,1,v=>v,REDLINE/1000,'<text class="unit" x="100" y="78">rpm x1000</text><circle class="led" cx="100" cy="58" r="6"/><text class="big" id="gear" x="100" y="177">1</text>')
   +dial('speedo',320,40,v=>v,0,'<text class="unit" x="100" y="78">km/h</text><text class="big" id="kmh" x="100" y="183">0</text>');
-const point=(id,part)=>$(id).setAttribute('transform',`rotate(${(-135+270*clamp(part,0,1)).toFixed(1)} 100 100)`);
+const point=(id,part)=>$(id).style.transform=`rotate(${(-135+270*clamp(part,0,1)).toFixed(1)}deg)`;
 const dots=[...$('strip').children],put1=(id,v)=>{const e=$(id);if(e.textContent!==v)e.textContent=v};
 function hud(dt){
   const p=S.p;put1('pos',String(S.place));put1('lap',`Lap ${clamp(Math.floor(p.d/LEN)+1,1,LAPS)} of ${LAPS}`);
@@ -1493,7 +1499,10 @@ addEventListener('keydown',e=>{
   keys[e.code]=true});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',clearKeys);
+document.addEventListener('pointerdown',()=>{if(ac&&!paused&&ac.state!=='running')ac.resume()}); // iOS stops the sound after a call or an app switch
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause(true)});
+addEventListener('touchmove',e=>{if(S&&S.mode==='race'&&!S.over&&!paused&&e.cancelable)e.preventDefault()},{passive:false});
+for(const k of['gesturestart','dblclick'])document.addEventListener(k,e=>e.preventDefault());
 const touchOn=()=>document.body.classList.add('touch');
 if(matchMedia('(pointer:coarse)').matches)touchOn();
 addEventListener('touchstart',touchOn,{once:true,passive:true});
@@ -1510,7 +1519,25 @@ for(const[id,way]of[['pU',1],['pD',-1]]){const e=$(id);
 /* ---------- Loop ---------- */
 // On a slow device draw fewer pixels; if that does not help (a 30 Hz screen, say), go back to full sharpness.
 let fN=0,fT=0,prev=0,tuned=false,busy=true; // busy: still building models in the background
+/* Phones: passing the whole picture between 2D and WebGL is what costs time there, not the number of pixels. So effects go
+   first, one at a time, and sharpness last and only a little. It keeps watching, because phones slow down as they warm up. */
+const STEPS=6;let level=0,held=null,lag=[],first=0,cap=1/48,rest=0;
+function lighten(n){
+  held=held||{live,road,tone};level=n;
+  live=held.live&&n<1;rays=n<1?9:5;road=n<2?held.road:null;tone=n<3?held.tone:null;slab=n<3?4:16;
+  const q=n<4?1:n<5?.85:.7;if(q!==qual){qual=q;size()}
+  lag=[];rest=6;
+}
+function tunePhone(dt){
+  if(paused||!dt||dt>=.1||busy)return;if(rest>0){rest--;return}
+  lag.push(dt);const sum=lag.reduce((a,b)=>a+b),avg=sum/lag.length;if(lag.length<45&&(sum<1.2||lag.length<8))return;
+  lag=[];if(!level)first=avg;
+  if(avg<=cap)return;
+  if(level<STEPS-1)lighten(Math.min(STEPS-1,level+(avg>1/20?2:1)));
+  else if(cap<1/40&&avg<1/27&&avg>first*.93){cap=1/27;lighten(0)} // nothing helped: the screen itself runs at 30, as in Low Power Mode
+}
 function tune(dt){
+  if(phone)return tunePhone(dt);
   if(tuned||paused||!dt)return;
   if(busy&&live){fN=fT=0;return} // a capable device: loading hiccups say nothing about its speed
   fT+=dt;if(++fN<75&&(fT<1.6||fN<8))return;const avg=fT/fN;fN=fT=0;
@@ -1535,14 +1562,14 @@ function boot(d){
   // Built a piece at a time after the first picture is up
   const jobs=[...[0,1,2,3,4,5].map(i=>()=>{flames[i]=flame(i)}),()=>{garage=openGarage()}],made=[];
   for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
-  jobs.push(()=>{road=asphalt()},()=>{smear=openSmear()});
+  jobs.push(()=>{road=asphalt()},()=>{if(!phone)smear=openSmear()}); // motion blur is the dearest step, and a small screen hardly shows it
   for(let i=0;i<12;i++)jobs.push(go=>{album(i,go);return true});
   (function next(){const j=jobs.shift();busy=!!j;if(j)setTimeout(()=>{if(j(next)!==true)next()},20)})();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,safe,turns,segs,shift,revs,engineSound,marks,start,draw,LEN,MAX}; // for automated checks
+window.racing={get level(){return level},get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,safe,turns,segs,shift,revs,engineSound,marks,start,draw,LEN,MAX}; // for automated checks
 }
 </script>
 </body>
