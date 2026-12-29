@@ -709,15 +709,15 @@ function input(){
 /* ---------- Gearbox ----------
    Each gear has a top speed. Pull is strongest from the middle of the rev range up; too low and the engine labours,
    at the red line it stops pulling. The automatic keeps to an even, slightly gentler pull. */
-const REDLINE=8500, IDLE=1000, GEARS=[.25,.42,.59,.77,.97,1.25], PULL=[1.38,1.31,1.24,1.18,1.13,1.1], TOP=GEARS.length-1, CUT=.13; // top speed of each gear (1 is 260 km/h); how hard each pulls; seconds without power per shift
+const REDLINE=7000, IDLE=800, HASTE=.43, GEARS=[.25,.42,.59,.77,.97,1.25], PULL=[1.38,1.31,1.24,1.18,1.13,1.1], TOP=GEARS.length-1, CUT=.32; // HASTE: how fast every car picks up speed (1 is hectic); top speed of each gear (1 is 260 km/h); how hard each pulls; seconds without power per shift
 const revs=p=>p.v/MAX/GEARS[p.gear];
 function engage(g){const p=S.p;p.way=g>p.gear?1:-1;p.gear=g;p.cut=CUT;p.hot=0;clunk(p.way)}
 function spin(dt,gas,own){ // engine speed: tied to the wheels, except at idle, on the clutch in first, and during a shift
   const p=S.p,on=own&&gas&&p.gear<TOP&&revs(p)>.985;
-  let t=Math.max(revs(p)*REDLINE,p.gear||!gas?IDLE:4200);
+  let t=Math.max(revs(p)*REDLINE,p.gear||!gas?IDLE:3200);
   if(p.cut&&p.way<0)t=Math.min(REDLINE,t*1.1); // the blip that matches revs on the way down
   if(on)t=REDLINE-500*(S.t*13%1); // bouncing off the limiter
-  p.rpm+=(t-p.rpm)*(1-Math.exp(-dt*(p.cut?26:on?60:16)));p.gas=gas&&!p.cut;p.limit=on;
+  p.rpm+=(t-p.rpm)*(1-Math.exp(-dt*(p.cut?13:on?60:16)));p.gas=gas&&!p.cut;p.limit=on;
 }
 function shift(way){ // the player's own shift, up 1 or down -1
   const p=S.p,g=p.gear+way;
@@ -730,7 +730,7 @@ function gearbox(dt,auto){ // returns how hard the engine pulls
   if(auto){
     if(p.gear<TOP&&revs(p)>.94)engage(p.gear+1);
     else if(p.gear&&p.v<MAX*GEARS[p.gear-1]*.74)engage(p.gear-1);
-    return 1;
+    return p.cut?0:1.12;
   }
   const v=revs(p);
   p.hot=v>.97&&p.gear<TOP?p.hot+dt:0;
@@ -743,7 +743,7 @@ function gearbox(dt,auto){ // returns how hard the engine pulls
 function step(dt,forced){
   const p=S.p;
   if(S.cd>0){
-    const w=S.p,g=(forced||input()).gas;w.gas=!!g;w.rpm+=((g?5600:IDLE)-w.rpm)*(1-Math.exp(-dt*(g?7:3.5))); // revving on the grid
+    const w=S.p,g=(forced||input()).gas;w.gas=!!g;w.rpm+=((g?4600:IDLE)-w.rpm)*(1-Math.exp(-dt*(g?7:3.5))); // revving on the grid
     const a=Math.ceil(S.cd);S.cd-=dt;const b=Math.ceil(S.cd);
     if(a!==b&&b>0)beep(330,.16);
     if(S.cd<=0){beep(660,.5);say('Go!',1)}
@@ -765,8 +765,8 @@ function step(dt,forced){
   const own=S.manual&&!auto,pull=gearbox(dt,!own);if(own)top=Math.min(top,MAX*GEARS[p.gear]);
   p.brake=!!k.brake;
   if(k.brake)p.v-=MAX*.75*dt;
-  else if(k.gas&&p.v<top)p.v=Math.min(top,p.v+MAX*dt*pull*(p.boost?.55:.34*(1.15-pct*.85)));
-  else p.v-=MAX*(p.v>top&&k.gas?.12:.2)*dt;
+  else if(k.gas&&p.v<top)p.v=Math.min(top,p.v+MAX*dt*pull*(p.boost?.36:.34*HASTE*(1.15-pct*.85)));
+  else p.v-=MAX*(p.v>top&&k.gas?.12:.2*HASTE)*dt;
   if(off&&p.v>MAX*.32)p.v-=MAX*.85*dt;
   p.v=clamp(p.v,0,MAX*1.25); spin(dt,!!k.gas&&!k.brake,own); p.x=clamp(p.x,-2.1,s.zone==='s'?1.28:2.1);
   const before=p.d; p.d+=p.v*dt;
@@ -776,7 +776,7 @@ function step(dt,forced){
     const q=segs[mod(i,N)],lap=Math.floor(i/N);
     if(off)for(const o of q.items){
       const half=(o.k==='villa'?.42:o.k==='rock'?.4:o.k[0]==='a'?.45:.1)*o.w/ROAD;
-      if(Math.abs(o.x-p.x)<half+CARX*.45){p.v*=.25;p.x+=p.x>0?-.12:.12;S.shake=1;thud();break}
+      if(Math.abs(o.x-p.x)<half+CARX*.45){p.v*=.45;p.x+=p.x>0?-.12:.12;S.shake=1;thud();break}
     }
     if(cans[q.i]!==undefined&&S.took[q.i]!==lap&&Math.abs(cans[q.i]-p.x)<.27){S.took[q.i]=lap;p.nitro=Math.min(1,p.nitro+.35);if(!auto){beep(880,.1);say('Nitro +',.7)}}
   }
@@ -793,7 +793,7 @@ function step(dt,forced){
         if(dz<900)want=Math.min(want,o.v*.96);
         r.tx=clamp(o.x>0?o.x-.55:o.x+.55,-.8,.8);r.wait=1}
     }
-    r.v+=clamp(want-r.v,-MAX*.6*dt,MAX*.3*(1.15-r.v/MAX*.8)*dt);
+    r.v+=clamp(want-r.v,-MAX*.6*dt,MAX*.3*HASTE*(1.15-r.v/MAX*.8)*dt);
     const mv=clamp(r.tx-r.x,-.55*dt,.55*dt)*Math.min(1,r.v/(MAX*.3));
     r.x+=mv; r.turn=q.curve>2.2?1:q.curve<-2.2?-1:0; r.d+=r.v*dt;
     if(!r.fin&&r.d>=LAPS*LEN)r.fin=S.t;
@@ -1330,37 +1330,39 @@ const inShade=new Map(); // eased, so cars dim smoothly instead of flickering be
 const easeShade=(r,z,dt)=>{const now=inShade.get(r.id||0)||0,v=now+(shadeOn(r.x*ROAD,z)-now)*Math.min(1,dt*5);inShade.set(r.id||0,v);return v};
 
 /* ---------- Sound ---------- */
-/* A flat-plane V8, built from how the real thing works. All eight cylinders fire once in two turns, so the note is
-   rpm/120*8 (567 Hz at the red line), with overtones above it and a little unevenness between cylinders below it.
-   Up a gear: ignition off for a tenth of a second, revs drop, unburnt fuel cracks in the exhaust, power slams back.
-   Down a gear: a stab of throttle lifts the revs to meet the lower gear. Foot off at high revs: crackles. */
+/* A big V8 with an uneven, burbling beat. All eight cylinders fire once in two turns (rpm/120*8), but each exhaust
+   pipe carries four of them, so the strongest note sits an octave lower, with a rumble under that.
+   Up a gear: ignition off, revs fall, unburnt fuel cracks in the exhaust, power slams back in.
+   Down a gear: a stab of throttle lifts the revs to meet the lower gear. Foot off: pops and bangs until the revs die. */
 function engineSound(ac,out,noise){
   const N=72,re=new Float32Array(N),im=new Float32Array(N);
-  for(let n=1;n<N;n++){const a=n%8===0?1/(n/8)**.85:n%4===0?.32/(n/8)**.7:.035;const q=n*n*2.4;re[n]=a*Math.cos(q);im[n]=a*Math.sin(q)}
+  for(let n=1;n<N;n++){const a=n%8===0?.62/(n/8)**.95:n%4===0?1/(n/4)**.9:n%2===0?.34/(n/2)**.6:.05;const q=n*n*2.4;re[n]=a*Math.cos(q);im[n]=a*Math.sin(q)}
   const wave=ac.createPeriodicWave(re,im),G=v=>{const g=ac.createGain();g.gain.value=v;return g},F=(type,f,q)=>{const b=ac.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;return b};
-  const drive=G(1.6),grit=ac.createWaveShaper(),tone=F('lowpass',800,.8),pipe=F('peaking',320,.9),body=G(0),shut=G(1),lim=G(1),osc=[[1,1],[1.006,.18]].map(([m,v])=>{const o=ac.createOscillator(),g=G(v);o.setPeriodicWave(wave);o.connect(g).connect(drive);o.start();return[o,m]});
-  pipe.gain.value=5;grit.curve=Float32Array.from({length:513},(_,i)=>Math.tanh((i/256-1)*2.2));
+  const drive=G(1.6),grit=ac.createWaveShaper(),tone=F('lowpass',800,.8),pipe=F('peaking',150,.8),body=G(0),shut=G(1),lim=G(1),osc=[[1,1],[1.006,.18]].map(([m,v])=>{const o=ac.createOscillator(),g=G(v);o.setPeriodicWave(wave);o.connect(g).connect(drive);o.start();return[o,m]});
+  pipe.gain.value=8;grit.curve=Float32Array.from({length:513},(_,i)=>Math.tanh((i/256-1)*2.2));
   drive.connect(grit).connect(pipe).connect(tone).connect(body).connect(shut).connect(lim).connect(out);
   const air=ac.createBufferSource(),af=F('bandpass',1800,.7),ag=G(0);air.buffer=noise;air.loop=true;air.connect(af).connect(ag).connect(shut);air.start(); // intake roar
-  let was=false;
+  const POPS=.2;let next=0; // POPS: longest wait between pops; smaller means more
   const pop=(t,v)=>{
-    const s=ac.createBufferSource(),f=F('bandpass',700+Math.random()*900,.6),g=G(0),o=ac.createOscillator(),h=G(0),e=.05+Math.random()*.03;s.buffer=noise;
+    const s=ac.createBufferSource(),f=F('bandpass',350+Math.random()*750,.6),g=G(0),o=ac.createOscillator(),h=G(0),e=.06+Math.random()*.06;s.buffer=noise;
     g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+e);s.connect(f).connect(g).connect(out);s.start(t,Math.random());s.stop(t+e);
-    o.frequency.setValueAtTime(190,t);o.frequency.exponentialRampToValueAtTime(60,t+.08);h.gain.setValueAtTime(v*.5,t);h.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(h).connect(out);o.start(t);o.stop(t+.1)};
+    o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(42,t+.1);h.gain.setValueAtTime(v*.8,t);h.gain.exponentialRampToValueAtTime(.001,t+.12);o.connect(h).connect(out);o.start(t);o.stop(t+.13)};
   const to=(p,v,t,k)=>p.setTargetAtTime(v,t,k);
   return{
     set(t,rpm,gas,limit,boost,on){
       const r=rpm/REDLINE;for(const[o,m]of osc)to(o.frequency,rpm/120*m,t,.012);
-      to(tone.frequency,350+r*(gas?4200:1500)+(boost?1200:0),t,.04);
-      to(body.gain,on?(.06+.13*r)*(gas?1:.5):0,t,.035);to(ag.gain,on&&gas?.05*r*r:0,t,.04);af.frequency.setTargetAtTime(900+1800*r,t,.05);
+      to(tone.frequency,240+r*(gas?1900:800)+(boost?700:0),t,.04);
+      to(body.gain,on?(.06+.13*r)*(gas?1:.5):0,t,.035);to(ag.gain,on&&gas?.025*r*r:0,t,.04);af.frequency.setTargetAtTime(900+1800*r,t,.05);
       to(lim.gain,limit&&t*13%1<.4?.3:1,t,.006);
-      if(was&&!gas&&on&&rpm>4500&&t>this.quiet)for(let i=2+Math.random()*4|0;i-->0;)pop(t+.06+Math.random()*.55,.05+Math.random()*.12);
-      was=gas},
+      if(gas||!on||rpm<2600)next=t+.08;
+      else if(t>=next&&t>this.quiet){ // singles, and now and then a quick run of them
+        const n=Math.random()<.35?3:1;for(let i=0;i<n;i++)pop(t+i*.045+Math.random()*.02,(.2+Math.random()*.45)*(.5+.5*r));
+        next=t+.07+Math.random()*POPS}},
     quiet:0,
     shift(t,way,rpm){
-      const g=shut.gain;g.cancelScheduledValues(t);this.quiet=t+.3;
-      if(way>0){to(g,.2,t,.008);to(g,1.2,t+.1,.01);to(g,1,t+.19,.05);if(rpm>4000){pop(t+.03,.15+.4*rpm/REDLINE);pop(t+.065+Math.random()*.02,.1+.2*rpm/REDLINE)}}
-      else{to(g,.35,t,.008);to(g,1.3,t+.035,.015);to(g,1,t+.17,.04);if(rpm>4000&&Math.random()<.6)pop(t+.2,.1)}
+      const g=shut.gain;g.cancelScheduledValues(t);this.quiet=t+CUT+.12;
+      if(way>0){to(g,.22,t,.012);to(g,1.25,t+CUT-.05,.015);to(g,1,t+CUT+.08,.06);if(rpm>2500)[.04,.09,.16,.23].forEach((d,i)=>pop(t+d+Math.random()*.02,(i?.14:.24)+(i?.16:.32)*rpm/REDLINE))}
+      else{to(g,.35,t,.012);to(g,1.35,t+.08,.03);to(g,1,t+CUT,.06);if(rpm>2500)for(let i=0;i<3;i++)pop(t+.12+i*.07+Math.random()*.03,.1+Math.random()*.2)}
     }};
 }
 let ac,motor,windG,hiss,out,muted=false;
@@ -1394,7 +1396,7 @@ function dial(id,max,step,label,red,inside){ // a round gauge: 270 degrees of sc
   return`<svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="${id}b" x2="0" y2="1"><stop stop-color="#f4f1ea"/><stop offset=".45" stop-color="#7d8588"/><stop offset="1" stop-color="#d9d6cf"/></linearGradient><radialGradient id="${id}f"><stop stop-color="#26323a"/><stop offset="1" stop-color="#0c1216"/></radialGradient></defs>
 <circle cx="100" cy="100" r="99" fill="url(#${id}b)"/><circle cx="100" cy="100" r="93" fill="url(#${id}f)"/>${red?`<path d="M${P(red,86)}A86 86 0 0 1 ${P(max,86)}" fill="none" stroke="#e63422" stroke-width="7"/>`:''}${t}${inside}
 <g id="${id}"><path d="M97 122L98.6 20h2.8L103 122z" fill="#ff5a2e"/></g><circle cx="100" cy="100" r="11" fill="#1b2328" stroke="#7d8588" stroke-width="2"/></svg>`}
-$('dials').innerHTML=dial('tach',10,1,v=>v,REDLINE/1000,'<text class="unit" x="100" y="78">rpm x1000</text><circle class="led" cx="100" cy="58" r="6"/><text class="big" id="gear" x="100" y="177">1</text>')
+$('dials').innerHTML=dial('tach',8,1,v=>v,REDLINE/1000,'<text class="unit" x="100" y="78">rpm x1000</text><circle class="led" cx="100" cy="58" r="6"/><text class="big" id="gear" x="100" y="177">1</text>')
   +dial('speedo',320,40,v=>v,0,'<text class="unit" x="100" y="78">km/h</text><text class="big" id="kmh" x="100" y="183">0</text>');
 const point=(id,part)=>$(id).setAttribute('transform',`rotate(${(-135+270*clamp(part,0,1)).toFixed(1)} 100 100)`);
 const dots=[...$('strip').children],put1=(id,v)=>{const e=$(id);if(e.textContent!==v)e.textContent=v};
@@ -1402,7 +1404,7 @@ function hud(dt){
   const p=S.p;put1('pos',String(S.place));put1('lap',`Lap ${clamp(Math.floor(p.d/LEN)+1,1,LAPS)} of ${LAPS}`);
   put1('time',fmt(p.fin||S.t));put1('best',S.laps.length?'Best lap '+fmt(Math.min(...S.laps)):'');
   put1('kmh',String(Math.round(p.v/MAX*260)));$('tank').firstChild.style.transform=`scaleX(${p.nitro})`;
-  put1('gear',String(p.gear+1));point('tach',p.rpm/1e4);point('speedo',p.v/MAX*260/320);$('dash').classList.toggle('up',S.manual&&!p.fin&&p.gear<TOP&&revs(p)>.88);
+  put1('gear',String(p.gear+1));point('tach',p.rpm/8000);point('speedo',p.v/MAX*260/320);$('dash').classList.toggle('up',S.manual&&!p.fin&&p.gear<TOP&&revs(p)>.88);
   const pr=d=>clamp(d/(LEN*LAPS),0,1)*100+'%';S.cars.forEach((r,i)=>dots[i].style.left=pr(r.d));dots[11].style.left=pr(p.d);
   if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';
   const l=$('lights');l.hidden=S.cd<=0&&S.t>.8;l.classList.toggle('go',S.cd<=0);
