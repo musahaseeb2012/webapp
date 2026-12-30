@@ -65,7 +65,7 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 - Five sharp turns a lap need braking; a sign gives the speed and gear. The third number of each `part(...)` in the course sets how sharp a bend is.
 - Tyres smoke and leave rubber on the road near the limit in sharp turns and under hard braking (`slide`).
 - On phones there is no motion blur, and if frames come slowly the game drops effects one at a time before it lowers sharpness (`lighten`).
-- Twelve gears. Manual: E shifts up, Q down (buttons on touch); shift as the light in the rev counter comes on. The menu also offers an automatic. `GEARS` sets each gear's top speed.
+- Twelve gears. Manual: E shifts up, Q down (buttons on touch); shift up as the needle enters the red and the light comes on (`SHIFT`). The menu also offers an automatic. `GEARS` sets each gear's top speed.
 - The engine note is a synthesised big V8 (`engineSound`): pitch follows rpm, upshifts cut and crack, downshifts blip, lifting off pops (`POPS`). `HASTE` sets how fast all cars gain speed. `EASE` slows that further in manual races, and `LONGCUT` is the manual shift time.
 - Three laps against eleven rivals, at three difficulty levels. Best times are kept in localStorage.
 - The road and rocks use normal maps generated at load. The road's needs WebGL; without it the road keeps its plain texture.

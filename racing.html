@@ -35,7 +35,7 @@ h1,h2,.num{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:40
 #dials{display:flex;gap:6px}#dials div{position:relative;flex:1;aspect-ratio:1;border-radius:50%;box-shadow:0 3px 6px #07343f80}#dials svg{position:absolute;inset:0;width:100%;height:100%;display:block}#dials .needle{will-change:transform}
 #dials text{font-family:"Saira Semi Condensed","Arial Narrow",sans-serif;font-weight:700;font-size:20px;fill:#fff7e8;text-anchor:middle;text-shadow:none}
 #dials .unit{font-size:13px;font-weight:500;fill:#fff7e8b0}#dials .big{font-family:"Racing Sans One","Arial Black",sans-serif;font-weight:400;font-size:44px}
-#dials #kmh{font-size:37px}#dash.up #dials #gear{fill:#ff6a55}.touch #dials .unit{display:none}#dials #gear{fill:var(--sun);font-size:50px}#dials .led{fill:#3a1512}#dash.up .led{fill:#ff3b28;stroke:#ff3b2870;stroke-width:6}
+#dials #kmh{font-size:37px}#dash.up #dials #gear{fill:#ff6a55}.touch #dials .unit{display:none}#dials #gear{fill:var(--sun);font-size:50px}#dials .led{fill:#3a1512}#dials .hot{fill:#ff7a68}#dash.up .zone{stroke:#ff5040}#dash.up .led{fill:#ff3b28;stroke:#ff3b2870;stroke-width:6}
 #nos{display:flex;align-items:center;gap:8px;font-size:15px;line-height:1;margin-top:6px}#nos #tank{flex:1;margin:0}
 #tank{height:14px;background:#07343fa0;border-radius:7px;overflow:hidden;margin-top:4px}
 #tank i{display:block;height:100%;background:var(--sun);transform-origin:left;border-radius:7px}
@@ -762,6 +762,7 @@ function input(){
 /* ---------- Gearbox ----------
    Each gear has a top speed. Pull is strongest from the middle of the rev range up; too low and the engine labours,
    at the red line it stops pulling. The automatic keeps to an even, slightly gentler pull. */
+const SHIFT=.9; // share of a gear's top speed where the red zone starts and the shift light comes on
 const REDLINE=7000, IDLE=800, HASTE=.43, GEARS=[.14,.22,.3,.385,.475,.565,.66,.755,.855,.96,1.07,1.25], PULL=[1.15,1.17,1.2,1.22,1.24,1.25,1.25,1.25,1.25,1.24,1.22,1.2], TOP=GEARS.length-1, CUT=.24, EASE=.52, LONGCUT=.4; // EASE and LONGCUT are for manual races: the share of the usual pick-up (for everyone), and a longer shift.
 // HASTE: how fast every car picks up speed (1 is hectic); top speed of each gear (1 is 260 km/h); how hard each pulls; seconds without power per shift
 const revs=p=>p.v/MAX/GEARS[p.gear];
@@ -1451,13 +1452,14 @@ function mute(v){muted=v;$('bMute').textContent=v?'Sound off':'Sound on';if(out)
 $('strip').innerHTML=[...COL.slice(1).map((k,i)=>[k,i+1]),[COL[0],0]].map(([k])=>`<i style="background:${k}"></i>`).join('');
 function dial(id,max,step,label,red,inside){ // a round gauge: 270 degrees of scale, open at the bottom
   const A=v=>(-135+270*v/max)*Math.PI/180,P=(v,R)=>`${(100+Math.sin(A(v))*R).toFixed(1)} ${(100-Math.cos(A(v))*R).toFixed(1)}`;let t='';
-  for(let i=0;i<=max/step*2;i++){const v=i*step/2,big=i%2===0;t+=`<path d="M${P(v,88)}L${P(v,big?74:80)}" stroke="${red&&v>=red?'#ff4a38':'#fff7e8'}" stroke-width="${big?4:2}"/>`;
-    if(big){const[x,y]=P(v,60).split(' ');t+=`<text x="${x}" y="${+y+7}">${label(v)}</text>`}}
+  for(let i=0;i<=max/step*2;i++){const v=i*step/2,big=i%2===0;t+=`<path d="M${P(v,88)}L${P(v,big?74:80)}" stroke="#fff7e8" stroke-width="${big?4:2}"/>`;
+    if(big){const[x,y]=P(v,60).split(' ');t+=`<text x="${x}" y="${+y+7}"${red&&v>=red?' class="hot"':''}>${label(v)}</text>`}}
   const svg=(q,a='')=>`<svg viewBox="0 0 200 200" aria-hidden="true"${a}>${q}</svg>`;
   return'<div>'+svg(`<defs><linearGradient id="${id}b" x2="0" y2="1"><stop stop-color="#f4f1ea"/><stop offset=".45" stop-color="#7d8588"/><stop offset="1" stop-color="#d9d6cf"/></linearGradient><radialGradient id="${id}f"><stop stop-color="#26323a"/><stop offset="1" stop-color="#0c1216"/></radialGradient></defs>
-<circle cx="100" cy="100" r="99" fill="url(#${id}b)"/><circle cx="100" cy="100" r="93" fill="url(#${id}f)"/>${red?`<path d="M${P(red,86)}A86 86 0 0 1 ${P(max,86)}" fill="none" stroke="#e63422" stroke-width="7"/>`:''}${t}`)+svg(inside)
-    +svg('<path d="M97 122L98.6 20h2.8L103 122z" fill="#ff5a2e"/><circle cx="100" cy="100" r="11" fill="#1b2328" stroke="#7d8588" stroke-width="2"/>',` id="${id}" class="needle"`)+'</div>'}
-$('dials').innerHTML=dial('tach',8,1,v=>v,REDLINE/1000,'<text class="unit" x="100" y="78">rpm x1000</text><circle class="led" cx="100" cy="58" r="6"/><text class="big" id="gear" x="100" y="177">1</text>')
+<circle cx="100" cy="100" r="99" fill="url(#${id}b)"/><circle cx="100" cy="100" r="93" fill="url(#${id}f)"/>${red?`<path class="zone" d="M${P(red,83)}A83 83 0 0 1 ${P(max,83)}" fill="none" stroke="#e63422" stroke-width="18"/>`:''}${t}`)+svg(inside)
+    +svg('<path d="M96.6 122L98.4 15h3.2L103.4 122z" fill="#fff3d6" stroke="#0c1216" stroke-width="1"/><circle cx="100" cy="100" r="11" fill="#1b2328" stroke="#7d8588" stroke-width="2"/>',` id="${id}" class="needle"`)+'</div>'}
+const RPMS=9; // the scale, in thousands: 9 puts the red zone at the upper right, where the needle can be seen going into it
+$('dials').innerHTML=dial('tach',RPMS,1,v=>v,SHIFT*REDLINE/1000,'<text class="unit" x="100" y="78">rpm x1000</text><circle class="led" cx="100" cy="58" r="6"/><text class="big" id="gear" x="100" y="177">1</text>')
   +dial('speedo',320,40,v=>v,0,'<text class="unit" x="100" y="78">km/h</text><text class="big" id="kmh" x="100" y="183">0</text>');
 const point=(id,part)=>$(id).style.transform=`rotate(${(-135+270*clamp(part,0,1)).toFixed(1)}deg)`;
 const dots=[...$('strip').children],put1=(id,v)=>{const e=$(id);if(e.textContent!==v)e.textContent=v};
@@ -1465,7 +1467,7 @@ function hud(dt){
   const p=S.p;put1('pos',String(S.place));put1('lap',`Lap ${clamp(Math.floor(p.d/LEN)+1,1,LAPS)} of ${LAPS}`);
   put1('time',fmt(p.fin||S.t));put1('best',S.laps.length?'Best lap '+fmt(Math.min(...S.laps)):'');
   put1('kmh',String(Math.round(p.v/MAX*260)));$('tank').firstChild.style.transform=`scaleX(${p.nitro})`;
-  put1('gear',String(p.gear+1));point('tach',p.rpm/8000);point('speedo',p.v/MAX*260/320);$('dash').classList.toggle('up',S.manual&&!p.fin&&p.gear<TOP&&revs(p)>.88);
+  put1('gear',String(p.gear+1));point('tach',p.rpm/RPMS/1000);point('speedo',p.v/MAX*260/320);$('dash').classList.toggle('up',S.manual&&!p.fin&&p.gear<TOP&&revs(p)>SHIFT);
   const pr=d=>clamp(d/(LEN*LAPS),0,1)*100+'%';S.cars.forEach((r,i)=>dots[i].style.left=pr(r.d));dots[11].style.left=pr(p.d);
   if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';
   // Sharp turn coming: show the speed to be down to, in red while the car is too fast to make it
@@ -1598,7 +1600,7 @@ function boot(d){
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get level(){return level},get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},step,pilot,safe,turns,segs,shift,revs,engineSound,marks,start,draw,LEN,MAX}; // for automated checks
+window.racing={get level(){return level},get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet.filter(Boolean).length}},hud,step,pilot,safe,turns,segs,shift,revs,engineSound,marks,start,draw,LEN,MAX}; // for automated checks
 }
 </script>
 </body>
