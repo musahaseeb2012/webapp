@@ -1243,11 +1243,13 @@ function draw(dt){
   c.save();
   if(S.shake>0&&!calm)c.translate((Math.random()-.5)*S.shake*12,(Math.random()-.5)*S.shake*10);
   const h=hor+clamp((camY-CAMH)*.012,-10,30);
+  const crowd=segs[0].wall?field:null; // the Grand Prix circuit's trackside, when it can be drawn in 3D
   const view=[];let x=0,dx=-(b.curve*frac),clip=H+20;
   const proj=(wx,wy,wz)=>{const s=CAMD/wz;return{s,x:W/2+s*(wx-p.x*ROAD)*U,y:Math.round((hor+s*(camY-wy)*U)*px)/px,w:s*ROAD*U}};
   for(let n=0;n<DRAW;n++){
     const s=segs[(b.i+n)%N],z1=(n-frac)*SEG,z2=z1+SEG;
     const cx=x;x+=dx;dx+=s.curve;
+    if(crowd){const o=n*4,w=crowd.way;w[o]=cx;w[o+1]=s.y1;w[o+2]=clip*px;w[o+4]=x;w[o+5]=s.y2;w[o+6]=clip*px}
     if(z1<=60)continue;
     const a=proj(cx,s.y1,z1),e=proj(x,s.y2,z2);
     const vis=e.y<a.y&&e.y<clip;
@@ -1289,31 +1291,43 @@ function draw(dt){
   if(road)road(view,clip,reflectScene(view,frac,bySeg,h,clip)); // after the shadows: a mirror is not dimmed by shade
   // Far to near: scenery, rivals, then the player at their own depth
   const sprite=(img,sx,sy,w,cl)=>{const hh=w*img.height/img.width,top=sy-hh;if(top>=cl||sx+w/2<-20||sx-w/2>W+20||w<1.5)return;
-    const vis=Math.min(1,(cl-top)/hh);c.drawImage(img,0,0,img.width,img.height*vis,sx-w/2,top,w,hh*vis)};
+    const vis=Math.min(1,(cl-top)/hh);const q=c.globalAlpha;c.globalAlpha=q*haze;c.drawImage(img,0,0,img.width,img.height*vis,sx-w/2,top,w,hh*vis);c.globalAlpha=q};
   rivalSprite=sprite;let drawn=false,back=view.length-1;const late=[]; // rivals nearer than the player's car
   horizonMist(c,clip);
-  for(let i=view.length-1;i>=0;i--){
-    const{s,a,e,clip:cl}=view[i];
-    if(!drawn&&(view[i].n-frac)*SEG<=PZ-SEG)drawn=true
-    if(built[i])stand(c,built[i]);
+  // With the 3D trackside there are two rounds: the painted stands, then the 3D layer over them, then what is in front of
+  // it. Anything a nearer stand or tree covers goes in the first round. pass 0: all in one go; 1: covered; 2: the rest
+  const things=(i,pass)=>{
+    const{s,a,e,clip:cl}=view[i],mine=(x,y)=>!pass||behind(view,i,x,y)===(pass===1);
+    if(!drawn&&(view[i].n-frac)*SEG<=PZ-SEG)drawn=true;
+    haze=pass===2?clear(view[i].z1):1;
     const near=(view[i].n-frac)*SEG<PZ*.55; // too close: would fill the lens
     if(!near){
-      for(const o of s.items){const w=o.w*a.s*U*(FOOT[o.k]||0);if(w>14)sprite(underProp,a.x+a.w*o.x,a.y+w*.07,w,cl)}
-      for(const o of s.items)if(o.k==='rock'&&rocks){
+      const items=pass?s.items.filter(o=>!GROWS[o.k]&&mine(a.x+a.w*o.x,a.y-o.w*.5*a.s*U)):s.items;
+      if(!pass)for(const o of items){const w=o.w*a.s*U*(FOOT[o.k]||0);if(w>14)sprite(underProp,a.x+a.w*o.x,a.y+w*.07,w,cl)}
+      for(const o of items)if(o.k==='rock'&&rocks){
         const X=a.x+a.w*o.x,set=rocks[(s.i*7+(s.i>>3))%ROCKS],v=clamp(((W/2-X)/(U*CAMD)+.3)/1.8,0,1)*(VIEWS-1),i=Math.min(VIEWS-2,v|0);
         const q=c.globalAlpha;sprite(set[VIEWS-1-i],X,a.y,o.w*a.s*U,cl);c.globalAlpha=q*(v-i);sprite(set[VIEWS-2-i],X,a.y,o.w*a.s*U,cl);c.globalAlpha=q;
       }else sprite(look(o.k,s.i),a.x+a.w*o.x,a.y,o.w*a.s*U,cl);
-      if(cans[s.i]!==undefined&&S.took[s.i]!==Math.floor((cam+view[i].n*SEG)/LEN))sprite(KIND.can[0],a.x+a.w*cans[s.i],a.y,300*a.s*U,cl);
-      if(s.i===2)gantry(a,cl);
+      if(cans[s.i]!==undefined&&S.took[s.i]!==Math.floor((cam+view[i].n*SEG)/LEN)&&mine(a.x+a.w*cans[s.i],a.y-150*a.s*U))sprite(KIND.can[0],a.x+a.w*cans[s.i],a.y,300*a.s*U,cl);
+      if(s.i===2&&mine(a.x,a.y-a.w*.5)){c.globalAlpha=haze;gantry(a,cl);c.globalAlpha=1}
     }
-    const rs=bySeg.get(s.i);
+    let rs=bySeg.get(s.i);if(rs&&pass){rs=rs.filter(r=>mine(a.x+a.w*r.x,a.y-200*a.s*U));if(!rs.length)rs=null}
     const cars=()=>{rs.sort((m,n)=>n.d-m.d);for(const r of rs){const f=mod(r.d,SEG)/SEG,sc=lerp(a.s,e.s,f);
       const cw=CARW*sc*U;if(!near)sprite(underCar,lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U+cw*.02,cw*1.28,cl+cw*.05);
       if(!near&&rival(r,a,e,f,sc,cl,easeShade(r,mod(r.d-cam,LEN),dt)))continue;
       if(!near)sprite(artOf(r.id,r.turn),lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,CARW*sc*U,cl);
       if(!near){const z=mod(r.d-cam,LEN);c.globalAlpha=easeShade(r,z,dt);sprite((course?protoShade:carShade)[r.turn+1],lerp(a.x,e.x,f)+sc*ROAD*U*r.x,lerp(a.y,e.y,f)+sc*30*U,cw,cl);c.globalAlpha=1}}};
     if(rs)drawn?late.push(cars):cars();
-    if(s.i%slab===0){mist(c,view[i],view[back]);back=i-1}
+  };
+  for(let i=view.length-1;i>=0;i--){
+    if(built[i])stand(c,built[i]);
+    things(i,crowd?1:0);
+    if(view[i].s.i%slab===0){mist(c,view[i],view[back]);back=i-1}
+  }
+  if(crowd){
+    const layer=crowd.paint(b.i,frac,camY);drawn=false;if(layer)c.drawImage(layer,0,0,W,H);
+    for(let i=view.length-1;i>=0;i--)things(i,2);
+    haze=1;
   }
   if(smear&&!calm&&p.v>MAX*.03){trace(view,frac,bySeg);smear()}
   shafts(view,h,clip);hero(dt);for(const f of late)f(); // light rays pass behind the player's car
@@ -1396,11 +1410,11 @@ function rival(r,a,e,f,sc,cl,shade){
   const at=placed(r,a,e,f,sc);if(!at)return false;const{v,k,x,y}=at;
   let img=v.img;
   if(shade>.04&&k>14){bg2.globalCompositeOperation='copy';bg2.drawImage(img,0,0);bg2.globalCompositeOperation='source-atop';bg2.globalAlpha=shade;bg2.fillStyle=COOL;bg2.fillRect(0,0,560,300);bg2.globalAlpha=1;
-    const w=v.w*k,h=w*img.height/img.width,top=y+v.foot*k-h,vis=clamp((cl-top)/h,0,1),X=x+v.off*k;if(vis>0&&X+w/2>-20&&X-w/2<W+20)c.drawImage(booth,0,0,img.width,img.height*vis,X-w/2,top,w,h*vis)}
+    const w=v.w*k,h=w*img.height/img.width,top=y+v.foot*k-h,vis=clamp((cl-top)/h,0,1),X=x+v.off*k;if(vis>0&&X+w/2>-20&&X-w/2<W+20){c.globalAlpha=haze;c.drawImage(booth,0,0,img.width,img.height*vis,X-w/2,top,w,h*vis);c.globalAlpha=1}}
   else rivalSprite(img,x+v.off*k,y+v.foot*k,v.w*k,cl);
   return true;
 }
-let rivalSprite;
+let rivalSprite,haze=1; // haze: how much of a picture shows through the fog in front of it
 /* ---------- Tone mapping ----------
    The last thing that happens to the picture. The painted scene is turned back into light; the sun, its rays and the
    flames are added at their real strength, far above white; then the ACES film curve brings it all into the screen's range.
@@ -1527,7 +1541,7 @@ function people(name,frame,shade){
     const old=seed;seed=bank?991:577;
     if(bank){g.fillStyle='#8ba145';g.fillRect(0,0,W2,H2)}
     else for(let r=0;r<rows;r++){box(g,'#3d3c49',0,r*rh,W2,rh);box(g,'#77727a',0,r*rh+rh*.84,W2,rh*.16);for(let i=0;i<cols;i++)box(g,'#24426f',i*cw+3,r*rh+rh*.3,cw-6,rh*.5,4)}
-    for(let r=0;r<rows;r++)for(let i=0;i<cols;i++){
+    if(frame<3)for(let r=0;r<rows;r++)for(let i=0;i<cols;i++){ // 3: nobody, where the crowd is in 3D
       const u=rnd(),v=rnd(),q=rnd(),z=rnd(),m=rnd(),club=TEAMS[((i/6|0)*5+(r/4|0)*3)%TEAMS.length];
       if(u>(bank?.8:.965)||(!bank&&(i===14||i===37)))continue; // a few empty places, and the stairs
       const x=(i+.5)*cw+(v-.5)*(bank?14:6),up=frame===2?m<.85:m<.06,y=r*rh+rh*.98+(bank?(q-.5)*12:0)-(up?5+q*5:frame===1&&z<.5?2.5:0),lean=frame===1&&z>.6?1.5:0;
@@ -1551,9 +1565,9 @@ const boards=side=>tileOf('ads'+side,8000,1280,64,g=>SPONSORS.forEach(([t,bg,fg]
   g.save();g.translate(x+128,34);if(side)g.scale(-1,1); // read from the track, the right-hand boards run the other way
   g.fillStyle=fg;g.font='44px "Racing Sans One","Arial Black",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(t,0,0,240);g.restore();if(i===4)age(g,1280,64,210,.6,.7)}));
 const tyreWall=()=>tileOf('tyres',1500,512,64,g=>{box(g,'#23272c',0,0,512,64);for(let i=0;i<16;i++)for(let j=0;j<4;j++){const m=(i>>2)%2?'#e8e2d6':'#d6301f';box(g,j===1||j===2?m:'#33383e',i*32+1,j*16+1,30,14,6);box(g,'#00000040',i*32+1,j*16+10,30,5,3)}age(g,512,64,211,.6,1)});
-const garages=()=>tileOf('pits',4800,1024,256,g=>{ // from the top: people on the terrace, offices, garage doors
+const garages=(empty=false)=>tileOf('pits'+empty,4800,1024,256,g=>{ // from the top: people on the terrace, offices, garage doors
   const old=seed;seed=77;
-  for(let i=0;i<46;i++){const x=i*22.3+rnd()*8,y=52;box(g,TEAMS[rnd()*8|0],x-7,y-22,15,24,[6,6,0,0]);oval(g,SKIN[rnd()*6|0],x,y-28,4.6,5.6);oval(g,HAIR[rnd()*6|0],x,y-31,4.8,3.4)}
+  if(!empty)for(let i=0;i<46;i++){const x=i*22.3+rnd()*8,y=52;box(g,TEAMS[rnd()*8|0],x-7,y-22,15,24,[6,6,0,0]);oval(g,SKIN[rnd()*6|0],x,y-28,4.6,5.6);oval(g,HAIR[rnd()*6|0],x,y-31,4.8,3.4)}
   box(g,'#fff7e8',0,48,1024,208);box(g,'#e63422',0,48,1024,9);
   for(let i=0;i<16;i++){box(g,'#1d4a5a',i*64+5,68,54,40,3);poly(g,'#8fc3c8',i*64+10,104,i*64+28,72,i*64+40,72,i*64+22,104)}
   for(let i=0;i<8;i++){const x=i*128;box(g,'#1a2024',x+10,132,108,124,4);const q=g.createLinearGradient(0,132,0,256);q.addColorStop(0,'#fff3cf90');q.addColorStop(1,'#fff3cf18');box(g,q,x+16,138,96,118);box(g,TEAMS[i],x+10,118,108,14,2);
@@ -1592,10 +1606,10 @@ function stand(g,q,up=1){
     const d=side?1:-1;if(offSide(q,d))continue;
     const o=s.stand[side],k=o&&SHAPE[o.k],P=(v,x,h)=>[v.x+d*v.w*x,v.y-up*h*v.s*U],strip=(t,x0,h0,x1,h1)=>ribbon(g,t,q,d,up,x0,h0,x1,h1);
     if(o){const seen=a.s*U*400>3;
-      if(o.k==='pits')strip(garages(),k.x0,0,k.x0,k.h1);
+      if(o.k==='pits')strip(garages(!!field&&up>0),k.x0,0,k.x0,k.h1);
       else{
         if(o.k==='roof'){strip(side?'#8d6f5d':'#453c4c',k.x1,k.h1,k.x1,k.top);strip(side?'#6d5650':'#372f41',k.x1,k.top,k.lip,k.top-60)}
-        strip(people(o.k==='bank'?'bank':'seats',mood(s.i),side?0:1),k.x0,k.h0,k.x1,k.h1);
+        strip(people(o.k==='bank'?'bank':'seats',field?up>0?3:0:mood(s.i),side?0:1),k.x0,k.h0,k.x1,k.h1);
         if(o.k!=='bank'&&seen)strip(side?'#d8cfc0':'#8f8896',k.x0,0,k.x0,k.h0+40);
         if(o.k==='roof'){strip((s.i>>3)%2?'#e63422':'#fff7e8',k.lip,k.top-120,k.lip,k.top+110);
           if(s.i%12===0&&seen){const p=P(a,k.lip+.05,k.h0),r=P(a,k.lip+.05,k.top-80),w=Math.max(1,30*a.s*U);g.fillStyle='#f3ead6';g.fillRect(p[0]-w/2,Math.min(p[1],r[1]),w,Math.abs(r[1]-p[1]))}}
@@ -1615,6 +1629,195 @@ function solid(g,q,col,roof){ // the same shapes in one flat colour, for the blu
     const line=[[WALLX,0],[WALLX,WALLH]];if(o)line.push([k.x0,k.h0],[k.x1,k.h1]);if(roof&&o&&o.k==='roof')line.push([k.x1,k.top],[k.lip,k.top+110]);if(o&&o.k==='pits')line.splice(0,4,[k.x0,0],[k.x0,k.top]);
     for(let i=1;i<line.length;i++){const P=(v,[x,h])=>[v.x+d*v.w*x,Math.min(q.cl,v.y-h*v.s*U)];g.moveTo(...P(q.a,line[i-1]));g.lineTo(...P(q.a,line[i]));g.lineTo(...P(q.e,line[i]));g.lineTo(...P(q.e,line[i-1]));g.closePath()}}
   g.fill();
+}
+/* ---------- Trackside in 3D: instancing ----------
+   Everything that repeats round the Grand Prix circuit (people, flags, fence posts, cables, light masts, trees) is one
+   small model per kind, drawn thousands of times in a single call. Where each copy stands is worked out once for the
+   whole lap and kept on the graphics card, sorted along the track, so a frame only names the stretch in view.
+   The stands themselves are still painted; here they go into the depth buffer unseen, to hide what is behind them. */
+let field=null; // the renderer once ready. Needs WebGL 2; without it the painted crowd and trees are used
+const GROWS={cypress:1,pine:1,mast:1}, FENCE=[1.985,980]; // items drawn here instead of as pictures; the fence: where, how high
+const PART={shirt:0,skin:1,hair:2,legs:3,armL:4,armR:5,trunk:6,leaf:7,metal:8,lamp:9,cloth:10,cable:11};
+function fieldModels(){
+  let out;const model=f=>{out=[];f();return new Float32Array(out)};
+  const face=(p,n,part)=>{for(const i of[0,1,2,0,2,3])out.push(...p[i],...n[i],part)};
+  // A turned shape: profile of [height, radius], squashed by sx, sz, roughened by lump
+  const turn=(x,y,z,prof,k,part,sx=1,sz=1,lump=0)=>{
+    const r=(i,j)=>{const q=Math.sin(i*12.9898+(j%k)*78.233+x*31.7+y*17.3)*43758.5453;return prof[i][1]*(1+lump*((q-Math.floor(q))*2-1))},
+      P=(i,j)=>{const a=(j+(lump?i*.5:0))/k*Math.PI*2;return[x+Math.cos(a)*r(i,j)*sx,y+prof[i][0],z+Math.sin(a)*r(i,j)*sz]},
+      N=(i,j)=>{const a=(j+(lump?i*.5:0))/k*Math.PI*2,p=prof[Math.max(0,i-1)],q=prof[Math.min(prof.length-1,i+1)],dy=q[0]-p[0],dr=q[1]-p[1],n=[Math.cos(a)*dy/sx,-dr,Math.sin(a)*dy/sz],l=Math.hypot(...n)||1;return n.map(v=>v/l)};
+    for(let i=0;i<prof.length-1;i++)for(let j=0;j<k;j++)face([P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1)],[N(i,j),N(i+1,j),N(i+1,j+1),N(i,j+1)],part)};
+  const ball=(x,y,z,r,k,part,sx=1,sy=1,sz=1,lump=0)=>turn(x,y,z,Array.from({length:(k>>1)+1},(_,i)=>{const a=(i/(k>>1)-.5)*Math.PI;return[Math.sin(a)*r*sy,Math.cos(a)*r]}),k,part,sx,sz,lump);
+  const block=(x,y,z,w,h,d,part)=>{for(let q=0;q<3;q++)for(const s of[-1,1]){const n=[0,0,0];n[q]=s;const C=[x,y,z],S3=[w/2,h/2,d/2],P=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>{const p=[0,0,0];p[q]=s;p[(q+1)%3]=u;p[(q+2)%3]=v;return p.map((t,i)=>C[i]+t*S3[i])});face(P,[n,n,n,n],part)}};
+  const beam=(a,b,w,part)=>{const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,u=[-dy/l*w/2,dx/l*w/2];
+    for(const s of[-1,1]){const n=[u[0]*s*2/w,u[1]*s*2/w,0],o=[u[0]*s,u[1]*s],m=[0,0,s],H2=w/2;
+      face([[a[0]+o[0],a[1]+o[1],-H2],[b[0]+o[0],b[1]+o[1],-H2],[b[0]+o[0],b[1]+o[1],H2],[a[0]+o[0],a[1]+o[1],H2]],[n,n,n,n],part);
+      face([[a[0]+u[0],a[1]+u[1],s*H2],[b[0]+u[0],b[1]+u[1],s*H2],[b[0]-u[0],b[1]-u[1],s*H2],[a[0]-u[0],a[1]-u[1],s*H2]],[m,m,m,m],part)}};
+  // Someone in a seat, one unit tall, facing z. The shader lifts the arms about the shoulders and stands them up.
+  const person=(k,hands)=>model(()=>{
+    turn(0,0,0,[[-.05,.2],[.3,.2],[.55,.235],[.66,.13],[.7,.05]],k,PART.shirt,1,.62);
+    ball(0,.83,0,.125,k,PART.skin,.92,1.12,1);ball(0,.875,-.022,.137,k,PART.hair,.95,.95,1);
+    if(!hands)return;turn(0,0,.02,[[-.55,.13],[-.05,.18]],k,PART.legs,1,.7);
+    for(const s of[-1,1])turn(s*.245,0,.02,[[.16,.035],[.3,.05],[.6,.065],[.64,.02]],Math.max(4,k-3),s<0?PART.armL:PART.armR)});
+  const far=model(()=>{turn(0,0,0,[[-.05,.21],[.55,.23],[.68,.08]],4,PART.shirt,1,.62);ball(0,.84,0,.14,4,PART.skin);ball(0,.89,-.03,.14,4,PART.hair)});
+  const cypress=(k,m)=>model(()=>{turn(0,0,0,[[0,.06],[.35,.05]],5,PART.trunk);const P=[];for(let i=0;i<=m;i++){const t=i/m;P.push([.22+t*2.78,.43*Math.sin(Math.min(1,t*2.6+.1)*Math.PI/2)*Math.pow(1-t,.62)+.004])}turn(0,0,0,P,k,PART.leaf,1,1,.16)});
+  const pine=(k,all)=>model(()=>{turn(0,0,0,[[0,.045],[.3,.034],[.68,.026]],5,PART.trunk);
+    if(all)for(const[x,z]of[[-.2,.05],[.2,-.06],[.02,.2]])for(let i=0;i<3;i++){const a=i/3,b=(i+1)/3;const p=[[x*a,.36+a*.28,z*a],[x*b,.36+b*.28,z*b]],w=.016;face([[p[0][0]-w,p[0][1],p[0][2]],[p[1][0]-w,p[1][1],p[1][2]],[p[1][0]+w,p[1][1],p[1][2]],[p[0][0]+w,p[0][1],p[0][2]]],[[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1]],PART.trunk)}
+    for(const[x,y,z,r]of all?[[0,.74,0,.33],[-.26,.68,.06,.22],[.26,.69,-.05,.23],[.03,.67,.26,.21],[-.04,.7,-.26,.22],[.12,.82,.05,.2]]:[[0,.73,0,.36],[-.24,.68,0,.24],[.24,.69,0,.24]])ball(x,y,z,r,k,PART.leaf,1,.46,1,.13)});
+  const mast=(k,all)=>model(()=>{turn(0,0,0,[[0,.07],[.1,.055],[3.4,.028]],k,PART.metal);block(0,3.5,0,.8,.37,.05,PART.metal);
+    if(all)for(const h of[.9,1.8,2.7])turn(0,h,0,[[0,.05],[.05,.05]],k,PART.metal);
+    for(let i=0;i<4;i++)for(let j=0;j<2;j++)block(-.29+i*.195,3.41+j*.175,-.045,.14,.12,.05,PART.lamp)});
+  // Fence: posts lean in over the track at the top. Cables run along it: z is distance along the track here.
+  const post=model(()=>{beam([0,0],[0,.78],.03,PART.metal);beam([0,.78],[-.16,1],.026,PART.metal);block(0,.01,0,.09,.05,.09,PART.metal)});
+  const cables=model(()=>{for(const[x,y]of[[0,.27],[0,.4],[0,.53],[0,.66],[0,.78],[-.08,.89],[-.16,1]])for(const[w,h,n]of[[0,.0055,[-1,0,0]]])for(let i=0;i<2;i++)face([[x,y-h,i],[x,y+h,i],[x,y+h,i+1],[x,y-h,i+1]],[n,n,n,n],PART.cable)});
+  const flag=model(()=>{beam([0,.1],[0,1.55],.022,PART.metal);for(let i=0;i<6;i++){const n=[0,0,-1];face([[i/6*.72,1.06,0],[i/6*.72,1.52,0],[(i+1)/6*.72,1.52,0],[(i+1)/6*.72,1.06,0]],[n,n,n,n],PART.cloth)}});
+  return{person:[person(9,true),person(5,true),far],flag:[flag],cypress:[cypress(11,11),cypress(6,5)],pine:[pine(10,true),pine(6)],mast:[mast(8,true),mast(4)],post:[post],cables:[cables]};
+}
+const LOD={person:[16,52,DRAW],flag:[70],cypress:[36,DRAW],pine:[36,DRAW],mast:[50,DRAW],post:[DRAW],cables:[75]}; // in segments: how far away each version of a model is used
+function plant(){ // one lap of copies: [place along the track, across, up, colour, shade, turn, size, chance, skin and hair]
+  const put={person:[],flag:[],cypress:[],pine:[],mast:[],post:[],cables:[]},solid=[],was=seed;seed=90210;
+  const hex=h=>{const n=parseInt(h.slice(1),16);return[n>>16,n>>8&255,n&255]},crew=TEAMS.map(hex),GREEN=[[62,128,72],[74,140,70],[48,112,72],[92,146,74]];
+  const add=(k,at,x,h,size,col,shade,yaw)=>put[k].push([at,x,h,size,...col,shade*255,mod(yaw/(Math.PI*2),1)*255,rnd()*255,rnd()*255,rnd()*255]);
+  const inside=new Uint8Array(N*2);for(const t of turns)for(let i=t.a-30;i<=t.b+20;i++)inside[mod(i,N)*2+(t.c>0?1:0)]=1;
+  segs.forEach((q,i)=>{
+    q.trees=[];
+    for(const side of[0,1]){
+      const d=side?1:-1,o=q.stand[side],k=o&&SHAPE[o.k],first=segs[mod(i-1,N)].stand[side]!==o,face=d<0?Math.PI/2:-Math.PI/2; // towards the track
+      const wall=(x0,h0,x1,h1)=>{for(const[f,x,h]of[[0,x0,h0],[1,x0,h0],[1,x1,h1],[0,x0,h0],[1,x1,h1],[0,x1,h1]])solid.push(i+f*1.01,d*x,h)}, end=p=>{for(let j=1;j<p.length-1;j++)for(const[x,h]of[p[0],p[j],p[j+1]])solid.push(i,d*x,h)};
+      if(o?.k!=='pits'){wall(WALLX,0,WALLX,WALLH);
+        if(i%2===0)add('post',i,d*FENCE[0],0,FENCE[1],[196,200,200],side?1:.75,d>0?0:Math.PI);
+        if(i%2===0)add('cables',i,d*FENCE[0],0,FENCE[1],[205,208,206],side?1:.8,d>0?0:Math.PI)}
+      if(o){
+        if(o.k==='pits'){wall(k.x0,0,k.x0,930);if(first)end([[k.x0,0],[k.x0,930],[k.x1,930],[k.x1,0]])}
+        else{wall(k.x0,0,k.x0,k.h0);wall(k.x0,k.h0-6,k.x1,k.h1-6);if(first)end([[k.x0,0],[k.x0,k.h0],[k.x1,k.h1],[k.x1,0]]);
+          if(o.k==='roof'){wall(k.x1,k.h1,k.x1,k.top);wall(k.x1,k.top,k.lip,k.top-60);wall(k.lip,k.top-120,k.lip,k.top+110);if(first)end([[k.lip,k.top-120],[k.lip,k.top+110],[k.x1,k.top+110],[k.x1,k.top-60]])}}
+        // The crowd, on the painted rows; on the pits, along the terrace
+        const bank=o.k==='bank',pits=o.k==='pits',rows=pits?2:bank?11:14,gap=pits?125:bank?142:117;
+        for(let r=0;r<rows;r++)for(let c=Math.ceil(i*SEG/gap);c*gap<(i+1)*SEG;c++){
+          const stairs=mod(c,46);if(rnd()>(bank?.82:.965)||!bank&&!pits&&(stairs===14||stairs===37))continue;
+          const t=pits?0:(r+.06)/rows,club=crew[((mod(c,46)/6|0)*5+(r/4|0)*3+(c/46|0)*7)%crew.length],col=rnd()<.62?club:crew[rnd()*8|0],at=(c+(rnd()-.5)*(bank?.5:.12))*gap/SEG;if(at<i||at>=i+1)continue;
+          const x=d*(pits?k.x0+.03+r*.06:lerp(k.x0,k.x1,t)),h=pits?930+r*40:lerp(k.h0,k.h1,t),shade=(side?1:.74)*(o.k==='roof'?1-.3*t:1),size=(bank?250:228)*(.9+rnd()*.2);
+          add('person',at,x,h,size,col,shade,face+(rnd()-.5)*.9);
+          if(rnd()<.022)add('flag',at,x,h,size*1.3,crew[rnd()*8|0],shade,d>0?Math.PI:0);
+        }
+      }
+      // Woods behind it all, thinner inside the turns so the road ahead stays in sight
+      for(let j=0;j<2;j++){const out=(o?SHAPE[o.k].x1+.9:3.4)+rnd()*rnd()*6;if(rnd()>(inside[i*2+side]?.12:.8))continue;
+        const tall=rnd()<.3,w=tall?430+rnd()*330:1250+rnd()*900;q.trees.push([d*out,w,tall?3:.93]);add(tall?'cypress':'pine',i+rnd(),d*out,0,w,GREEN[rnd()*4|0],side?1:.86,rnd()*6.28)}
+      if((i+side*11)%22===0&&!inside[i*2+side])add('mast',i,d*3.95,0,760,[150,160,166],1,0);
+    }
+    for(const o of q.items)if(GROWS[o.k]&&o.k!=='mast')add(o.k,i,o.x,0,o.w*(o.k==='cypress'?.9:1),GREEN[rnd()*4|0],o.x<0?.88:1,rnd()*6.28);
+  });
+  seed=was;return{put,solid};
+}
+function openField(){
+  if(!TRACKS[1])return null;
+  const cv=document.createElement('canvas'),gl=cv.getContext('webgl2',{alpha:true,antialias:true,depth:true,powerPreference:'high-performance'});if(!gl)return null;
+  // The road's own bends and hills, one texel per segment ahead: where its middle is, how high, and what a crest hides
+  const HEAD=`#version 300 es
+precision highp float;uniform highp sampler2D way;uniform vec4 cam,lens;uniform vec2 size;
+vec4 road(float at,out float z){float n=at-cam.x;if(n<-${DRAW}.)n+=cam.y;z=n*${SEG}.;float f=clamp(n+cam.w,0.,${DRAW-1}.99);ivec2 i=ivec2(int(f),0);
+  vec4 a=texelFetch(way,i,0),b=texelFetch(way,i+ivec2(1,0),0);return vec4(mix(a.xy,b.xy,fract(f)),a.z,f);}
+vec4 seen(vec3 p){ // p: across, up, ahead, as the painted road has it
+  float s=${CAMD}/max(p.z,1.);return vec4((lens.x+p.x*${CAMD}*lens.z/p.z)*2.*p.z-p.z,p.z-2.*(lens.y*p.z+(cam.z-p.y)*${CAMD}*lens.w),(p.z*40300.-2.*300.*40000.)/39700.,p.z);}
+`;
+  const VS=HEAD+`layout(location=0)in vec3 a;layout(location=1)in vec3 b;layout(location=2)in float part;
+layout(location=3)in vec4 where_;layout(location=4)in vec4 tint;layout(location=5)in vec4 own;
+uniform float t,cheer,mine;uniform int kind;
+out vec3 N,C,P;out vec4 look;out float hide;flat out float id;
+void main(){
+  vec3 p=a,n=b;float at=where_.x,big=where_.w,turn=own.x*6.2832,z0;id=part;
+  road(at,z0);
+  if(kind==0){ // people: a wave runs round the circuit, they rise as you pass, and for an overtake
+    float ph=own.y*6.28,me=own.z,wave=smoothstep(.8,.97,sin(t*2.4-at*.06+own.y*.5)),d=at-mine;d-=cam.y*floor(d/cam.y);
+    float near=(1.-smoothstep(16.,34.,d))*step(me,.62)*step(0.,d),up=max(max(wave,near*(.6+.4*sin(t*5.+ph))),clamp(cheer*1.6-own.w*.5,0.,1.))*step(me,.88);up*=step(.001,t);
+    if(part==${PART.armL}.||part==${PART.armR}.){ // about the shoulder, out and over the head
+      float s=part==${PART.armL}.?-1.:1.,g=up*(2.55+.25*sin(t*9.+ph)),y=p.y-.6,x=p.x-s*.2,c=cos(g),q=sin(g)*s;p.x=s*.2+x*c-y*q;p.y=.6+x*q+y*c;n.xy=vec2(n.x*c-n.y*q,n.x*q+n.y*c);}
+    p.y+=up*.32+.02*sin(t*3.1+ph)*(1.-up)*step(.001,t);p.x+=.03*sin(t*1.7+ph*2.)*p.y;}
+  if(part==${PART.cloth}.){float w=p.x*7.-t*9.+own.y*6.;p.z+=sin(w)*.1*p.x*1.6;p.y+=cos(w*.7)*.03*p.x;n=normalize(vec3(-cos(w)*.7,0.,-1.));}
+  if(kind==1){float g=sin(t*2.6+own.y*6.28)*.32;p.xy=vec2(p.x*cos(g)-p.y*sin(g),p.x*sin(g)+p.y*cos(g));}
+  if(kind==4&&part==${PART.leaf}.)p.x+=.012*sin(t*1.3+own.y*6.28)*p.y;
+  P=p*3.+own.y*40.;
+  if(kind==6){at+=p.z;p.z=0.;p.x*=cos(turn);n=vec3(-sign(where_.y),0.,0.);} // cables follow the bends
+  else{float c=cos(turn),s=sin(turn);p.xz=vec2(p.x*c+p.z*s,p.z*c-p.x*s);n.xz=vec2(n.x*c+n.z*s,n.z*c-n.x*s);}
+  p*=big;float z;vec4 r=road(at+(kind==6?0.:p.z/${SEG}.),z);
+  vec3 q=vec3(r.x+where_.y*${ROAD}.-lens_x(),r.y+where_.z+p.y,z);q.x+=p.x;
+  N=n;C=tint.rgb;look=vec4(tint.a,own.w,q.z,p.y+where_.z);hide=r.z;
+  gl_Position=z0<460.?vec4(2.,2.,2.,1.):seen(q);
+}`.replace('-lens_x()','-pan').replace('uniform float t,','uniform float pan,t,');
+  const FS=`#version 300 es
+precision highp float;in vec3 N,C,P;in vec4 look;in float hide;flat in float id;uniform vec3 L;uniform vec4 lens;uniform vec2 size,sunx;out vec4 o;
+float h3(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.55);}
+float soft(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+void main(){
+  if(size.y-gl_FragCoord.y>hide)discard; // behind the crest of a hill
+  vec3 n=normalize(N),c=C;float shade=look.x,v=look.y,add=0.;
+  if(id==1.||id==4.||id==5.)c=mix(mix(vec3(.95,.77,.62),vec3(.79,.54,.36),smoothstep(.1,.55,v)),vec3(.42,.27,.17),smoothstep(.6,1.,v));
+  if(id>3.5&&id<5.5&&P.y-floor(P.y)<0.)c=C;
+  if(id==2.)c=v*7.-floor(v*7.)<.35?C:mix(vec3(.13,.09,.08),vec3(.62,.42,.2),pow(fract(v*13.),2.));
+  if(id==3.)c=vec3(.17,.2,.28);
+  if(id==6.)c=vec3(.47,.33,.23)*(.8+.4*soft(P*vec3(9.,2.,9.)));
+  float leaf=id==7.?1.:0.;if(leaf>.5){float k=soft(P*5.)*.6+soft(P*14.)*.4;c*=.62+.75*k;c=mix(c,vec3(.68,.72,.34),.35*smoothstep(.1,.9,n.y)*k);}
+  if(id==9.){o=vec4(1.,.95,.8,1.);return;}
+  float sun=max(dot(n,L),0.),sky=.5+.5*n.y,through=leaf*pow(max(dot(-n,L),0.),2.)*.2;
+  c*=(vec3(.66,.64,.68)+vec3(.16,.17,.17)*sky+vec3(.62,.44,.24)*(sun+through))*shade;
+  // The same fog the painted scenery stands in: thick at the ground, gold towards the sun
+  float y1=look.w,span=max(abs(${CAMH}.-y1),1.),lo=max(min(y1,${CAMH}.),0.),hi=lo+span,thick=${FOGH}.*(exp(-lo/${FOGH}.)-exp(-hi/${FOGH}.))/span;
+  float d=(gl_FragCoord.x-sunx.x)/sunx.y,g=1./(1.+d*d*3.2),f=(1.-exp(-${FOG}*max(0.,look.z-2300.)*thick))*(.8+.2*g);
+  o=vec4(mix(c,mix(vec3(.84,.73,.7),vec3(1.,.815,.52),g),f),1.);
+}`;
+  const VD=HEAD+`uniform float pan;layout(location=0)in vec3 a;void main(){float z;vec4 r=road(a.x,z);gl_Position=seen(vec3(r.x+a.y*${ROAD}.-pan,r.y+a.z,z));}`,FD=`#version 300 es
+precision mediump float;out vec4 o;void main(){o=vec4(0.);}`;
+  const program=(v,f)=>{const p=gl.createProgram();for(const[k,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const o=gl.createShader(k);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(p,o)}
+    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.warn(gl.getProgramInfoLog(p));return null}const u={};for(const k of['way','cam','lens','size','pan','t','cheer','mine','kind','L','sunx'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
+  const main3=program(VS,FS),only=program(VD,FD);if(!main3||!only)return null;
+  const was=course;pick(1);const{put,solid}=plant(),models=fieldModels(),lap=N,sorts=[];
+  const KINDN={person:0,flag:1,mast:2,post:3,cypress:4,pine:4,cables:6};let copies=0;
+  for(const[k,list]of Object.entries(put)){
+    list.sort((p,q)=>p[0]-q[0]);copies+=list.length;
+    const B=new ArrayBuffer(list.length*24),f=new Float32Array(B),b=new Uint8Array(B),from=new Uint32Array(lap+1);
+    list.forEach((v,i)=>{f.set(v.slice(0,4),i*6);b.set(v.slice(4).map(Math.round),i*24+16);from[Math.min(lap,Math.floor(v[0])+1)]++});for(let i=0;i<lap;i++)from[i+1]+=from[i];
+    const inst=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,inst);gl.bufferData(gl.ARRAY_BUFFER,B,gl.STATIC_DRAW);
+    const vaos=models[k].map(m=>{const vao=gl.createVertexArray();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,m,gl.STATIC_DRAW);
+      [[3,0],[3,12],[1,24]].forEach(([n,o],i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,28,o)});
+      for(const i of[3,4,5]){gl.enableVertexAttribArray(i);gl.vertexAttribDivisor(i,1)}return{vao,n:m.length/7}});
+    sorts.push({k,kind:KINDN[k],inst,from,vaos,cut:LOD[k]})}
+  // Depth of the stands, sorted along the lap as well
+  const per=new Uint32Array(lap+1);for(let i=0;i<solid.length;i+=9)per[Math.floor(Math.min(solid[i],solid[i+3],solid[i+6]))+1]+=3;for(let i=0;i<lap;i++)per[i+1]+=per[i];
+  const wallV=gl.createVertexArray();gl.bindVertexArray(wallV);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(solid),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+  pick(was);
+  const tex=gl.createTexture(),way=new Float32Array((DRAW+1)*4);gl.bindTexture(gl.TEXTURE_2D,tex);for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
+  gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
+  const stretch=(b,n0,n1,f)=>{const a=b+n0,e=b+n1;if(a>=lap)f(a-lap,e-lap);else if(e<=lap)f(a,e);else{f(a,lap);f(0,e-lap)}}; // the lap is a loop
+  const stats={copies,drawn:0,triangles:0,calls:0};
+  const paint=(first,frac,camY)=>{
+    if(gl.isContextLost()){field=null;return null}
+    const w=main.canvas.width,h=main.canvas.height;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+    gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,DRAW+1,1,0,gl.RGBA,gl.FLOAT,way);
+    const q=sunAt(),L=norm([q.x/q.f,q.y/q.f,1]);
+    for(const g of[only,main3]){const u=g.u;gl.useProgram(g.p);gl.uniform1i(u.way,0);gl.uniform4f(u.cam,first+frac,lap,camY,frac);gl.uniform4f(u.lens,.5,hor/H,U/W,U/H);gl.uniform2f(u.size,w,h);gl.uniform1f(u.pan,S.p.x*ROAD);
+      if(g===main3){gl.uniform1f(u.t,calm?0:S.t%5236+.01);gl.uniform1f(u.cheer,calm?0:S.cheer||0);gl.uniform1f(u.mine,mod(S.p.d,LEN)/SEG);gl.uniform3fv(u.L,L);gl.uniform2f(u.sunx,(W/2+q.x)*w/W,q.f*w/W)}}
+    stats.drawn=stats.triangles=stats.calls=0;
+    gl.useProgram(only.p);gl.colorMask(false,false,false,false);gl.bindVertexArray(wallV);stretch(first,0,DRAW-1,(a,b)=>gl.drawArrays(gl.TRIANGLES,per[a],per[b]-per[a]));gl.colorMask(true,true,true,true);
+    gl.useProgram(main3.p);
+    for(const s of sorts){gl.uniform1i(main3.u.kind,s.kind);let n0=2;
+      s.vaos.forEach((v,i)=>{const n1=Math.min(DRAW-1,phone&&i<s.cut.length-1?s.cut[i]>>1:s.cut[i]);gl.bindVertexArray(v.vao);gl.bindBuffer(gl.ARRAY_BUFFER,s.inst);
+        stretch(first,n0,n1,(a,b)=>{const o=s.from[a]*24,n=s.from[b]-s.from[a];if(!n)return;
+          gl.vertexAttribPointer(3,4,gl.FLOAT,false,24,o);gl.vertexAttribPointer(4,4,gl.UNSIGNED_BYTE,true,24,o+16);gl.vertexAttribPointer(5,4,gl.UNSIGNED_BYTE,true,24,o+20);
+          gl.drawArraysInstanced(gl.TRIANGLES,0,v.n,n);stats.drawn+=n;stats.triangles+=n*v.n/3;stats.calls++});n0=n1})}
+    gl.bindVertexArray(null);return cv;
+  };
+  return{way,paint,stats};
+}
+// How clear the air is between here and distance z, for the few things still drawn as pictures in front of all this
+const clear=z=>Math.exp(-FOG*Math.max(0,z-2300)*.58);
+function behind(view,i,X,Y){ // is this point on the screen covered by a stand or a tree nearer than segment i of the view?
+  for(let m=0;m<i;m++){const{s,a,z1}=view[m];if(z1<900)continue;
+    for(const side of[0,1]){const o=s.stand[side];if(!o)continue;const d=side?1:-1,k=SHAPE[o.k];if(d*(X-a.x-d*a.w*k.x0)>0&&Y>a.y-k.h1*a.s*U)return true}
+    for(const[x,w,r]of s.trees)if(Math.abs(X-a.x-a.w*x)<w*a.s*U*.36&&Y<a.y&&Y>a.y-w*r*a.s*U)return true;
+    for(const o of s.items)if((o.k==='pine'||o.k==='cypress')&&Math.abs(X-a.x-a.w*o.x)<o.w*a.s*U*.36&&Y<a.y&&Y>a.y-o.w*(o.k==='pine'?.93:3)*a.s*U)return true}
+  return false;
 }
 /* ---------- Shadows ----------
    Each thing's outline is laid along the ground, away from the sun, following bends and hills. It is done once for each
@@ -1636,6 +1839,7 @@ function gather(view,frac){
   for(const v of view){const z=(v.n-frac)*SEG;
     for(const o of v.s.items){const k=CAST[o.k];if(o.x<(v.s.wall?1.9:3.2))casters.push({x:o.x*ROAD,z,w:o.w,h:o.w*k.r,b:0,o:k.o})}
     const t=v.s.stand?.[0];if(t&&v.s.i%3===0){const q=SHAPE[t.k];casters.push({x:-(q.x0+q.x1)/2*ROAD,z,w:(q.x1-q.x0)*ROAD,h:q.top*.6,b:0,o:flat})} // those on the right throw theirs away from the track
+    if(field&&v.s.wall&&!t&&v.s.i%2===0)casters.push({x:-FENCE[0]*ROAD,z,w:34,h:FENCE[1],b:0,o:flat}); // fence posts lay thin lines across the road
     if(v.s.i===2){for(const q of[-1,1])casters.push({x:q*ROAD*1.18,z,w:140,h:ROAD*.95,b:0,o:flat});casters.push({x:0,z,w:ROAD*2.43,h:ROAD*.24,b:ROAD*.95,o:flat})}}
   const cam=S.p.d-PZ;
   for(const r of[S.p,...S.cars]){const z=r===S.p?PZ:mod(r.d-cam,LEN);if(z<DRAW*SEG)casters.push({x:r.x*ROAD,z,w:CARW*.95,h:CARW*.6,b:0,o:CARCAST[course].o,car:1})}
@@ -1865,8 +2069,8 @@ let fN=0,fT=0,prev=0,tuned=false,busy=true; // busy: still building models in th
    first, one at a time, and sharpness last and only a little. It keeps watching, because phones slow down as they warm up. */
 const STEPS=6;let level=0,held=null,lag=[],first=0,cap=1/48,rest=0;
 function lighten(n){
-  held=held||{live,road,tone};level=n;
-  live=held.live&&n<1;rays=n<1?9:5;road=n<2?held.road:null;tone=n<3?held.tone:null;slab=n<3?4:16;
+  held=held||{live,road,tone,field};level=n;
+  live=held.live&&n<1;rays=n<1?9:5;road=n<2?held.road:null;tone=n<3?held.tone:null;slab=n<3?4:16;field=n<5?held.field:null;
   const q=n<4?1:n<5?.85:.7;if(q!==qual){qual=q;size()}
   lag=[];rest=6;
 }
@@ -1884,7 +2088,7 @@ function tune(dt){
   if(busy&&live){fN=fT=0;return} // a capable device: loading hiccups say nothing about its speed
   fT+=dt;if(++fN<75&&(fT<1.6||fN<8))return;const avg=fT/fN;fN=fT=0;
   if(prev&&avg>prev*.93&&avg<1/27){qual=Math.min(1,qual/.8);if(qual===1&&avg<1/27)rays=9;tuned=true;size();return}
-  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else{if(avg>1/45){road=smear=tone=null;live=false;slab=16}tuned=qual<1}
+  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else{if(avg>1/45){road=smear=tone=field=null;live=false;slab=16}tuned=qual<1}
 }
 const DT=1/60;let last=0,acc=0;
 function frame(t){
@@ -1905,13 +2109,13 @@ function boot(d){
   const jobs=[...[0,1,2,3,4,5].map(i=>()=>{flames[i]=flame(i)}),()=>{garage=openGarage()}],made=[];
   for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
   jobs.push(()=>{road=asphalt()},()=>{if(!phone)smear=openSmear()}); // motion blur is the dearest step, and a small screen hardly shows it
-  jobs.push(()=>stock(course));
+  jobs.push(()=>{field=openField()},()=>stock(course));
   (function next(){const j=jobs.shift();busy=!!j||asked.includes(1);if(j)setTimeout(()=>{if(j(next)!==true)next()},20)})();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get level(){return level},get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet().filter(Boolean).length}},get safe(){return safe},get turns(){return turns},get segs(){return segs},get LEN(){return LEN},hud,step,pilot,choose,crowdSound,shift,revs,engineSound,marks,start,draw,MAX}; // for automated checks
+window.racing={get level(){return level},get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet().filter(Boolean).length}},get safe(){return safe},get turns(){return turns},get field(){return field&&field.stats},get segs(){return segs},get LEN(){return LEN},hud,step,pilot,choose,crowdSound,shift,revs,engineSound,marks,start,draw,MAX}; // for automated checks
 }
 </script>
 </body>
