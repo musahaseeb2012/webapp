@@ -721,6 +721,51 @@ function buildCar(kind){
   const tri=parts.reduce((t,p)=>t+p.n/3*(p.node==='body'?1:4),0);
   return{data:new Float32Array(out),idx:new Uint32Array(idx),parts,tri};
 }
+/* ---------- The prototype's paint: a physical material with maps ----------
+   Two layers, as in MeshPhysicalMaterial. Below: colour, metal flake and relief, rough or smooth as the maps say. Above: a
+   clear coat of strength CLEARCOAT, which follows the smooth body, not the relief under it.
+   One sheet holds the car seen from above, from each side and from behind; the shader blends the views by which way a
+   surface faces. From above: z runs right, x down. */
+const CLEARCOAT=.95, COATROUGH=.04, SKIN2=1024;
+let skin=null; // the maps, between being painted and being sent to the graphics card
+function paintMaps(){
+  const n=SKIN2,Z=z=>(z+.6)/5.6*n,X=x=>(x+1)/4*n,rows={left:[n*.5,n*.125],right:[n*.625,n*.125],rear:[n*.75,n*.25]},Y=(k,y)=>rows[k][0]+rows[k][1]*(1-y/1.2),RX=x=>(x+1)/2*n;
+  const font=(px,f='"Racing Sans One","Arial Black",sans-serif')=>`${px}px ${f}`,old=seed;seed=1907;
+  // Colour: sponsors and numbers, clear where the car's own colour shows
+  const write=(g,t,px,col,m)=>{g.save();g.transform(...m);g.fillStyle=col;g.font=font(px);g.textAlign='center';g.textBaseline='middle';g.fillText(t,0,0);g.restore()};
+  const colour=make(n,n,g=>{
+    const up=(z,x,sx=1)=>[0,1.4*sx,-1,0,Z(z),X(x)],under=(z,x)=>[0,1.4,1,0,Z(z),X(x)]; // text read from behind the car; the wing flap shows its underside
+    write(g,'VENTO FUEL',17,'#fff7e8',under(-.392,0));
+    for(const d of[-1,1]){g.fillStyle='#fff7e8';g.beginPath();g.ellipse(Z(1.28),X(d*.8),25,34,0,0,7);g.fill();write(g,'7',44,'#10242b',up(1.28,d*.8));
+      write(g,'AZZURRA',17,'#fff7e8',up(.42,d*.79));write(g,'LEVANTE',19,'#fff7e8',up(3.45,d*.76));write(g,'CORNICHE',15,'#fff7e8',up(.16,d*.42))}
+    write(g,'CORNICHE',34,'#fff7e8',up(4.25,0));
+    for(const[k,d]of[['left',-1],['right',1]]){const m=(z,y)=>[d,0,0,.62,Z(z),Y(k,y)];write(g,'VENTO FUEL',40,'#fff7e8',m(2.12,.33));}
+    write(g,'GRAND PRIX',26,'#fff7e8',[1,0,0,.8,RX(0),Y('rear',.445)]);
+  });
+  // Relief: panel gaps and fasteners cut in, a slight ripple everywhere. White is high
+  const height=make(n,n,g=>{
+    g.fillStyle='#c0c0c0';g.fillRect(0,0,n,n);g.strokeStyle='#303030';g.lineWidth=2.4;
+    const line=(...p)=>{g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.stroke()},bolt=(x,y)=>{oval(g,'#404040',x,y,3.4,4.6);oval(g,'#e8e8e8',x,y,2,2.8)};
+    for(const d of[-1,1]){const T=(...p)=>line(...p.map((v,i)=>i%2?X(d*v):Z(v)));
+      T(.12,.56,1.6,.56,1.75,.97);T(.12,.56,.12,.95);T(1.75,.6,2.75,.6,2.75,.97);T(3.1,.5,3.1,.98);T(4.42,0,4.42,.95);T(.2,0,.2,.5,1.5,.36);T(3.3,.5,4.4,.5);
+      for(const[z,x]of[[.2,.62],[.2,.9],[.75,.61],[1.5,.61],[1.66,.9],[1.85,.66],[2.65,.66],[1.85,.92],[2.65,.92],[3.18,.56],[3.18,.92],[4.34,.56],[4.34,.86],[4.5,.3],[.28,.12],[.28,.44],[1.3,.36],[.8,.4]])bolt(Z(z),X(d*x))}
+    for(const k of['left','right']){const y=v=>Y(k,v);line(Z(1.75),y(.12),Z(1.75),y(.6));line(Z(2.75),y(.12),Z(2.75),y(.6));line(Z(3.1),y(.12),Z(3.1),y(.8));line(Z(0),y(.36),Z(.45),y(.36))}
+    const y=v=>Y('rear',v);line(0,y(.4),n,y(.4));for(const x of[-.56,.56])line(RX(x),y(.3),RX(x),y(.75));for(const x of[-.5,-.28,.28,.5])bolt(RX(x),y(.47));
+  }).getContext('2d').getImageData(0,0,n,n).data;
+  const A=soft([4,8,16,32]),B=soft([16,32,64,128]),half=n>>1,bake=(f,k)=>{const o=new Float32Array(k*k);for(let y=0;y<k;y++)for(let x=0;x<k;x++)o[y*k+x]=f(x/k,y/k);return o}, // noise worked out small and looked up
+    An=bake(A,256),Bn=bake(B,half),q=(f,x,y)=>f===A?An[(y>>2)*256+(x>>2)]:Bn[(y>>1)*half+(x>>1)],lift=new Float32Array(n*n),normal=new Uint8Array(n*n*4),rough=new Uint8Array(n*n*4);
+  for(let y=0,i=0;y<n;y++)for(let x=0;x<n;x++,i++)lift[i]=height[i*4]/255*1.1+q(B,x,y)*.22;
+  const dust=make(n,n,g=>{ // where dirt settles: sprayed up behind the wheels, low on the sides, streaked by the air
+    for(let i=0;i<900;i++){const z=-.5+rnd()*5.2,x=(rnd()*2-1),w=Math.exp(-(((z-.4)/.5)**2))+.5*Math.exp(-(((z-3.4)/.4)**2))+.12;g.fillStyle=`rgba(255,255,255,${.1*w})`;g.fillRect(Z(z)-20-rnd()*50,X(x),30+rnd()*70,1+rnd()*2)}
+    for(const k of['left','right','rear']){const[t,h]=rows[k],f=g.createLinearGradient(0,t+h*.35,0,t+h);f.addColorStop(0,'rgba(255,255,255,0)');f.addColorStop(1,'rgba(255,255,255,.75)');g.fillStyle=f;g.fillRect(0,t,n,h)}
+  }).getContext('2d').getImageData(0,0,n,n).data;
+  for(let y=0,i=0;y<n;y++)for(let x=0;x<n;x++,i++){
+    const nx=((x?lift[i-1]:lift[i])-(x<n-1?lift[i+1]:lift[i]))*1.3,ny=((y?lift[i-n]:lift[i])-(y<n-1?lift[i+n]:lift[i]))*1.3,l=127.5/Math.sqrt(nx*nx+ny*ny+1),d=dust[i*4+3]/255*(.6+.9*Math.max(0,q(A,x,y)+.3));
+    normal[i*4]=127.5+nx*l;normal[i*4+1]=127.5+ny*l;normal[i*4+2]=127.5+l;normal[i*4+3]=255;
+    rough[i*4]=clamp(.3+q(A,x,y)*.16+q(B,x,y)*.12+d*.55,.12,.95)*255;           // red: roughness
+    rough[i*4+1]=smooth(.2,.7,height[i*4]/255)*255;rough[i*4+2]=clamp(d,0,1)*255;rough[i*4+3]=255} // green: open or down in a gap; blue: dirt
+  seed=old;return{colour:colour.getContext('2d').getImageData(0,0,n,n),normal,rough,size:n};
+}
 const COAT=.32; // how mirror-like the clear coat is seen straight on; real lacquer is .04, this is showroom polish
 const phone=matchMedia('(pointer:coarse)').matches;
 let garage=null, live=true, coarse=false; // the renderer once ready; live: draw the player's car in 3D each frame; coarse: fewer rival angles
@@ -730,8 +775,8 @@ function openGarage(){
   const cars=[0,1].map(buildCar),TILT=9.5*Math.PI/180,D=9,from=cars[0].idx.length;
   cars[1].idx.forEach((v,i,a)=>{a[i]=v+cars[0].data.length/6});for(const p of cars[1].parts)p.s+=from*4;
   // up is -1 for the car's image below the road
-  const VS=`attribute vec3 a,b;uniform mat3 R;uniform vec3 T,view;uniform float up;uniform vec4 fit;varying vec3 P,N,O;varying float w;
-void main(){O=a;vec3 p=R*a+T-vec3(0.,0.,${AXLE[0]});vec3 n=R*b;float s=sin(view.x),c=cos(view.x);
+  const VS=`attribute vec3 a,b;uniform mat3 R;uniform vec3 T,view;uniform float up;uniform vec4 fit;varying vec3 P,N,O,B;varying float w;
+void main(){O=a;B=b;vec3 p=R*a+T-vec3(0.,0.,${AXLE[0]});vec3 n=R*b;float s=sin(view.x),c=cos(view.x);
   P=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);N=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
   float y=P.y*up*view.z+P.z*view.y,z=P.z*view.z-P.y*up*view.y;w=${D}.+z;
   gl_Position=vec4(P.x*fit.x+fit.z*w,y*fit.y+fit.w*w,(w*20.8-153.6)/11.2,w);}`;
@@ -739,7 +784,7 @@ void main(){O=a;vec3 p=R*a+T-vec3(0.,0.,${AXLE[0]});vec3 n=R*b;float s=sin(view.
   const FD=`precision highp float;varying vec3 P,N,O;varying float w;uniform float cut;uniform vec2 wheel;
 void main(){${CUT}float d=clamp((w-5.)/10.,0.,.9999)*255.;gl_FragColor=vec4(floor(d)/255.,fract(d),0.,1.);}`;
   const fl2=v=>v.toFixed(4);
-  const FS=`precision highp float;varying vec3 P,N,O;varying float w;
+  const FS=`precision highp float;varying vec3 P,N,O,B;varying float w;
 uniform float cut,brake,px;uniform vec2 wheel;uniform int m;uniform vec3 tint,trim,L,eye,verge;uniform vec2 place;uniform sampler2D depth;
 float at(vec2 q){vec4 t=texture2D(depth,q);return t.a<.5?99.:5.+10.*(t.r*255.+t.g)/255.;}
 float hash(vec2 p){return fract(52.98*fract(dot(p,vec2(.0671,.00584))));}
@@ -769,7 +814,59 @@ vec3 env(vec3 p,vec3 r){
   k=mix(vec3(.3,.26,.27),k,smoothstep(-.01,.01,up-.03-.014*sin(a*4.+.7)-.008*sin(a*11.)));
   float sun=dot(r,L);return k+vec3(1.3,1.05,.65)*(smoothstep(.9955,.9985,sun)*1.6+pow(max(sun,0.),60.)*.45);
 }
+#ifdef MAPPED
+uniform sampler2D colourMap,normalMap,roughMap;uniform mat3 R;uniform vec3 view;
+// The surroundings as a surface of this roughness mirrors them: sharp, then smeared towards a plain sky and ground
+vec3 envAt(vec3 p,vec3 r,float a){
+  float s=max(dot(normalize(r.xz+1e-4),normalize(L.xz)),0.);
+  vec3 plain=mix(mix(vec3(.3,.26,.25),verge*.45,.3),mix(mix(vec3(1.2,1.08,1.),vec3(1.45,1.,.56),s),vec3(.42,.6,.74),smoothstep(0.,.8,r.y)),smoothstep(-a-.05,a+.05,r.y))+vec3(1.3,.95,.5)*pow(max(dot(r,L),0.),mix(40.,4.,a))*.5*(1.-a);
+  return mix(env(p,r),plain,smoothstep(.02,.45,a));}
+float ggx(float nh,float nl,float nv,float a){ // microfacet highlight, with Smith shadowing
+  a*=a;float q=a*a,d=nh*nh*(q-1.)+1.,k=nl*sqrt(nv*nv*(1.-q)+q)+nv*sqrt(nl*nl*(1.-q)+q);return min(q/(3.1416*d*d)*.5/max(k,1e-3),60.);}
+vec3 fres(vec3 f0,float c){return f0+(1.-f0)*pow(1.-c,5.);}
+vec3 physical(vec3 V,vec3 smoothN,float A){
+  // Three views of the sheet, weighted by which way the surface faces
+  vec3 f=normalize(B),k=pow(abs(f),vec3(5.));k/=k.x+k.y+k.z;
+  float z=(O.z+.6)/5.6,h=clamp(O.y/1.2,.01,.99);
+  vec2 top=vec2(z,clamp((O.x+1.)*.25,.002,.498)),side=vec2(z,(O.x<0.?.625:.75)-h*.125),rear=vec2((O.x+1.)*.5,1.-h*.25);
+  vec4 col=texture2D(colourMap,top)*k.y*(f.y>0.||O.z<-.29?1.:0.)+texture2D(colourMap,side)*k.x+texture2D(colourMap,rear)*k.z*(f.z<0.&&O.y<.6?1.:0.);
+  vec3 nt=texture2D(normalMap,top).xyz*2.-1.,ns=texture2D(normalMap,side).xyz*2.-1.,nr=texture2D(normalMap,rear).xyz*2.-1.;
+  vec3 maps=texture2D(roughMap,top).rgb*k.y+texture2D(roughMap,side).rgb*k.x+texture2D(roughMap,rear).rgb*k.z;
+  bool paint=m==0||m==12,carbon=m==4;float coat=paint||carbon?${CLEARCOAT}:0.,rough=maps.r,metal=0.,open=maps.g,dirt=maps.b;vec3 base=tint,add=vec3(0.),bump=vec3(0.);
+  if(paint){
+    if(m==12)base=trim;else {float ink=smoothstep(.12,.55,col.a);base=mix(base,col.rgb/max(col.a,.01),ink);col.a=ink;}
+    bump=vec3(nt.y*k.y+nr.x*k.z,-ns.y*k.x-nr.y*k.z,nt.x*k.y+ns.x*k.x);metal=m==0?.35*(1.-col.a):0.;base*=mix(.35,1.,open);coat*=mix(.15,1.,open);}
+  else if(carbon){ // twill weave: strands over and under, each lying a different way
+    vec2 q=(k.y>.5?O.xz:k.x>.5?O.zy:O.xy)*52.;float over=step(.5,fract((floor(q.x)+floor(q.y))*.25)),near=smoothstep(130.,270.,px);
+    vec2 c=fract(q)-.5;bump=vec3(over>.5?c.x:0.,0.,over>.5?0.:c.y)*.9*near;base=vec3(.045,.048,.053)*mix(1.,mix(.6,1.5,over),near);rough=mix(.34,.5,over)+dirt*.3;metal=.2;open=1.;}
+  else if(m==2){base=vec3(.055,.056,.06);rough=.82;}
+  else if(m==3){base=vec3(.78,.77,.75);rough=.16;metal=1.;}
+  else if(m==5){float q=.75+.25*sin(O.y*420.);base=vec3(.5,.02,.02)*q;add=vec3(1.,.13,.05)*(.22+brake*1.25)*q;rough=.15;coat=.6;}
+  else if(m==6){base=vec3(.93,.9,.8);rough=.45;}
+  else if(m==7){base=vec3(.8);add=vec3(.35,.33,.28);rough=.08;}
+  else if(m==8){base=vec3(.1,.09,.09);rough=.9;}
+  else if(m==9){base=vec3(.42,.41,.41);rough=.3;metal=.9;}
+  else if(m==10){base=O.y>.8&&O.z<2.4&&abs(O.x+.18)<.03?vec3(.9,.2,.12):vec3(.9,.88,.84);rough=.2;coat=.8;}
+  else{base=O.y<.45&&abs(O.x)>.45&&O.z<0.?vec3(.85,.82,.78):vec3(.85,.62,.1);rough=.4;}
+  float dirty=paint||carbon?dirt*.45:0.;base=mix(base,vec3(.36,.3,.24),dirty);coat*=1.-dirty;rough=clamp(rough,.05,1.);
+  vec3 b=R*bump;float s=sin(view.x),c=cos(view.x);vec3 n=normalize(smoothN+vec3(b.x*c+b.z*s,b.y,b.z*c-b.x*s)*.8);
+  vec3 H=normalize(L+V),sun=vec3(1.25,.92,.58);float nl=max(dot(n,L),0.),nv=max(dot(n,V),.02),nh=max(dot(n,H),0.),vh=max(dot(V,H),0.);
+  // Layer one: diffuse body and its own dull sheen
+  vec3 amb=mix(vec3(.3,.27,.27),vec3(.74,.78,.82),n.y*.5+.5)+vec3(.2,.19,.18)*max(-n.z,0.),f0=mix(vec3(.04),base,metal);
+  float flake=1.+metal*step(.01,coat)*.5*(hash(floor(O.xy*260.)+floor(O.z*260.))-.5);
+  vec3 deep=base*base*.28/(dot(base,vec3(.34))+.12)+base*.72; // lacquer deepens what lies under it
+  vec3 under=mix(base,deep,coat)*(1.-metal*.55)*flake*(amb*A+sun*nl*mix(.5,1.,A))
+    +fres(f0,nv)*envAt(P,reflect(-V,n),rough)*(1.-rough*.6)*mix(.3,1.,A)*(metal>.5?1.:.6)+fres(f0,vh)*sun*nl*ggx(nh,nl,nv,rough)*A*1.6;
+  // Layer two: the clear coat, on the smooth body. What it reflects never reaches the paint.
+  vec3 cn=normalize(smoothN+vec3(O.x*.22,(O.y-.41)*1.15,0.)*smoothstep(.75,.98,-smoothN.z)*(paint?1.:0.));
+  float cv=max(dot(cn,V),.02),cl=max(dot(cn,L),0.),Fc=fres(vec3(.04),cv).x*coat;
+  vec3 see=envAt(P,reflect(-V,cn),${COATROUGH});see*=1.+.5*smoothstep(.6,1.4,dot(see,vec3(.34))); // the sky is brighter than a screen can say
+  return under*(1.-Fc)+see*min(Fc*3.4,.5)*mix(.35,1.,A)+sun*coat*fres(vec3(.04),vh).x*cl*ggx(max(dot(cn,H),0.),cl,cv,.12)*A*3.+add;}
+#endif
 void main(){${CUT}
+#ifdef MAPPED
+  if(m!=1){vec3 V=normalize(eye-P),n=normalize(N);if(dot(n,V)<0.)n=-n;gl_FragColor=vec4(min(physical(V,n,ao()),1.),1.);return;}
+#endif
   vec3 V=normalize(eye-P),n=normalize(N);if(dot(n,V)<0.)n=-n;
   vec3 r=reflect(-V,n),H=normalize(L+V);float nl=max(dot(n,L),0.),nv=max(dot(n,V),0.),nh=max(dot(n,H),0.),A=m==1?1.:ao();
   vec3 amb=mix(vec3(.3,.27,.27),vec3(.74,.78,.82),n.y*.5+.5)+vec3(.2,.19,.18)*max(-n.z,0.),sun=vec3(1.25,.92,.58);
@@ -806,13 +903,18 @@ void main(){${CUT}
   gl_FragColor=vec4(min(c,1.)*alpha,alpha);}`;
   const prog=(fs)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(p,o)}
     gl.bindAttribLocation(p,0,'a');gl.bindAttribLocation(p,1,'b');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return null;
-    const u={};for(const k of['R','T','view','fit','cut','brake','px','m','tint','trim','wheel','L','eye','depth','place','verge','up'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
-  const deep=prog(FD),lit=prog(FS);if(!deep||!lit)return null;
+    const u={};for(const k of['R','T','view','fit','cut','brake','px','m','tint','trim','wheel','L','eye','depth','place','verge','up','colourMap','normalMap','roughMap'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
+  const deep=prog(FD),lit=prog(FS),mapped=prog('#define MAPPED\n'+FS)||lit; // mapped: the prototype's physical materialif(!deep||!lit)return null;
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,(cars[0].data.length+cars[1].data.length)*4,gl.STATIC_DRAW);gl.bufferSubData(gl.ARRAY_BUFFER,0,cars[0].data);gl.bufferSubData(gl.ARRAY_BUFFER,cars[0].data.length*4,cars[1].data);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,(from+cars[1].idx.length)*4,gl.STATIC_DRAW);cars.forEach((q,i)=>gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,i*from*4,q.idx));
   for(const i of[0,1]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12)}
   const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,CW,CH,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
   for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  const aniso=gl.getExtension('EXT_texture_filter_anisotropic'),maps=mapped!==lit&&(skin||paintMaps());skin=null;
+  if(maps)[maps.colour,maps.normal,maps.rough].forEach((m,i)=>{gl.activeTexture(gl.TEXTURE1+i);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    if(i)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,maps.size,maps.size,0,gl.RGBA,gl.UNSIGNED_BYTE,m);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m);
+    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);if(aniso)gl.texParameteri(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4)});
+  gl.activeTexture(gl.TEXTURE0);
   const fb=gl.createFramebuffer(),rb=gl.createRenderbuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
   gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,CW,CH);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rb);
   gl.enable(gl.DEPTH_TEST);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
@@ -826,13 +928,13 @@ void main(){${CUT}
     const body=mul(rz(roll),rx(dive)),nodes=[];
     for(const[a,z]of[AXLE[0],Q.front].entries())for(const s of[-1,1])nodes.push([mul(ry((a?steer:0)+(s<0?Math.PI:0)),rx(s<0?-spin:spin)),[s*Q.track,Q.wr,z],mul(ry((a?steer:0)+(s<0?Math.PI:0)),rx(0))]);
     const sun=sunAt(),Lw=norm([sun.x/sun.f,sun.y/sun.f,1]);
-    for(const[g,f]of[[deep,fb],[lit,null]]){
+    for(const[g,f]of[[deep,fb],[kind?mapped:lit,null]]){
       gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.viewport(0,0,CW,CH);gl.clearColor(0,0,0,0);gl.disable(gl.BLEND);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(g.p);
       const u=g.u;gl.uniform3f(u.view,yaw,sT,cT);gl.uniform1f(u.up,up);gl.uniform2f(u.wheel,Q.front,Q.wr);gl.uniform4f(u.fit,k*D*2/CW,k*D*2/CH,cx*2/CW-1,1-by*2/CH);
-      if(g===lit){gl.uniform1f(u.brake,brake);gl.uniform1f(u.px,k);gl.uniform3fv(u.tint,tint);gl.uniform3fv(u.trim,pale?[.1,.2,.32]:[.96,.93,.85]);gl.uniform3fv(u.L,Lw);gl.uniform3f(u.eye,0,up*sT*D,-cT*D);gl.uniform1i(u.depth,0);gl.uniform2fv(u.place,place);gl.uniform3fv(u.verge,verge)}
+      if(g!==deep){['colourMap','normalMap','roughMap'].forEach((k,i)=>u[k]&&gl.uniform1i(u[k],i+1));gl.uniform1f(u.brake,brake);gl.uniform1f(u.px,k);gl.uniform3fv(u.tint,tint);gl.uniform3fv(u.trim,pale?[.1,.2,.32]:[.96,.93,.85]);gl.uniform3fv(u.L,Lw);gl.uniform3f(u.eye,0,up*sT*D,-cT*D);gl.uniform1i(u.depth,0);gl.uniform2fv(u.place,place);gl.uniform3fv(u.verge,verge)}
       for(const p of car.parts){
         if(p.mat===M.glass){if(g===deep)continue;gl.enable(gl.BLEND);gl.depthMask(false)}
-        gl.uniform1f(u.cut,p.cut?1:0);if(g===lit)gl.uniform1i(u.m,p.mat);
+        gl.uniform1f(u.cut,p.cut?1:0);if(g!==deep)gl.uniform1i(u.m,p.mat);
         if(p.node==='body'){gl.uniformMatrix3fv(u.R,false,body);gl.uniform3f(u.T,0,lift,0);gl.drawElements(gl.TRIANGLES,p.n,gl.UNSIGNED_INT,p.s)}
         else for(const[R,T,h]of nodes){gl.uniformMatrix3fv(u.R,false,p.node==='hub'?h:R);gl.uniform3fv(u.T,T);gl.drawElements(gl.TRIANGLES,p.n,gl.UNSIGNED_INT,p.s)}
       }
@@ -2106,7 +2208,7 @@ function boot(d){
   if(d?.S?.mode==='race'&&!d.S.over){S=d.S;pick(S.track||0);show();draw(0);hud(0);pause(true)}else menu();
   requestAnimationFrame(frame);
   // Built a piece at a time after the first picture is up
-  const jobs=[...[0,1,2,3,4,5].map(i=>()=>{flames[i]=flame(i)}),()=>{garage=openGarage()}],made=[];
+  const jobs=[...[0,1,2,3,4,5].map(i=>()=>{flames[i]=flame(i)}),()=>{skin=paintMaps()},()=>{garage=openGarage()}],made=[];
   for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
   jobs.push(()=>{road=asphalt()},()=>{if(!phone)smear=openSmear()}); // motion blur is the dearest step, and a small screen hardly shows it
   jobs.push(()=>{field=openField()},()=>stock(course));
@@ -2115,7 +2217,7 @@ function boot(d){
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get level(){return level},get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet().filter(Boolean).length}},get safe(){return safe},get turns(){return turns},get field(){return field&&field.stats},get segs(){return segs},get LEN(){return LEN},hud,step,pilot,choose,crowdSound,shift,revs,engineSound,marks,start,draw,MAX}; // for automated checks
+window.racing={get level(){return level},get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet().filter(Boolean).length}},get safe(){return safe},get turns(){return turns},garage:()=>garage,get field(){return field&&field.stats},get segs(){return segs},get LEN(){return LEN},hud,step,pilot,choose,crowdSound,shift,revs,engineSound,marks,start,draw,MAX}; // for automated checks
 }
 </script>
 </body>
