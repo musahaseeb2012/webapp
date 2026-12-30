@@ -258,7 +258,7 @@ keep();
   for(let n=0;n<12;n++){const q=segs[Math.floor(mod(-900-n*620+340,LEN)/SEG)];q.box=n%2?.48:-.48}
   const L=segs.map((_,i)=>clamp(at(i*SEG).curve*.075,-.5,.5));
   segs.forEach((q,i)=>{let t=0;for(let j=-18;j<=18;j++)t+=L[mod(i+j,N)];q.line=t/37});
-  TRACKS.push({name:'Grand Prix',sign:'Grand Prix',crack:.3,dry:.085,intro:'Start last on the grid. Three laps of a packed Grand Prix circuit in a Group 1 prototype, against eleven rivals.'});keep();
+  TRACKS.push({name:'Grand Prix',sign:'Grand Prix',crack:.3,dry:.05,intro:'Start last on the grid. Three laps of a packed Grand Prix circuit in a Group 1 prototype, against eleven rivals.'});keep();
   pick(0);seed=was;
 }
 
@@ -816,11 +816,11 @@ vec3 env(vec3 p,vec3 r){
 }
 #ifdef MAPPED
 uniform sampler2D colourMap,normalMap,roughMap;uniform mat3 R;uniform vec3 view;
-// The surroundings as a surface of this roughness mirrors them: sharp, then smeared towards a plain sky and ground
+// What the camera at the car sees that way, blurred by roughness. Rays that hit the ground are followed to where they land.
+uniform samplerCube track;
 vec3 envAt(vec3 p,vec3 r,float a){
-  float s=max(dot(normalize(r.xz+1e-4),normalize(L.xz)),0.);
-  vec3 plain=mix(mix(vec3(.3,.26,.25),verge*.45,.3),mix(mix(vec3(1.2,1.08,1.),vec3(1.45,1.,.56),s),vec3(.42,.6,.74),smoothstep(0.,.8,r.y)),smoothstep(-a-.05,a+.05,r.y))+vec3(1.3,.95,.5)*pow(max(dot(r,L),0.),mix(40.,4.,a))*.5*(1.-a);
-  return mix(env(p,r),plain,smoothstep(.02,.45,a));}
+  vec3 q=r;float t=99.;if(r.y<-.03){t=p.y/-r.y;q=p+r*t-vec3(0.,.55,.65);}
+  vec3 c=textureCube(track,q,a*7.).rgb;return c*c*4.*mix(.35,1.,smoothstep(0.,1.6,t));}
 float ggx(float nh,float nl,float nv,float a){ // microfacet highlight, with Smith shadowing
   a*=a;float q=a*a,d=nh*nh*(q-1.)+1.,k=nl*sqrt(nv*nv*(1.-q)+q)+nv*sqrt(nl*nl*(1.-q)+q);return min(q/(3.1416*d*d)*.5/max(k,1e-3),60.);}
 vec3 fres(vec3 f0,float c){return f0+(1.-f0)*pow(1.-c,5.);}
@@ -850,9 +850,9 @@ vec3 physical(vec3 V,vec3 smoothN,float A){
   else{base=O.y<.45&&abs(O.x)>.45&&O.z<0.?vec3(.85,.82,.78):vec3(.85,.62,.1);rough=.4;}
   float dirty=paint||carbon?dirt*.45:0.;base=mix(base,vec3(.36,.3,.24),dirty);coat*=1.-dirty;rough=clamp(rough,.05,1.);
   vec3 b=R*bump;float s=sin(view.x),c=cos(view.x);vec3 n=normalize(smoothN+vec3(b.x*c+b.z*s,b.y,b.z*c-b.x*s)*.8);
-  vec3 H=normalize(L+V),sun=vec3(1.25,.92,.58);float nl=max(dot(n,L),0.),nv=max(dot(n,V),.02),nh=max(dot(n,H),0.),vh=max(dot(V,H),0.);
+  vec3 H=normalize(L+V),sun=vec3(.62,.48,.3);float nl=max(dot(n,L),0.),nv=max(dot(n,V),.02),nh=max(dot(n,H),0.),vh=max(dot(V,H),0.);
   // Layer one: diffuse body and its own dull sheen
-  vec3 amb=mix(vec3(.3,.27,.27),vec3(.74,.78,.82),n.y*.5+.5)+vec3(.2,.19,.18)*max(-n.z,0.),f0=mix(vec3(.04),base,metal);
+  vec3 all=textureCube(track,normalize(n+vec3(0.,.25,0.)),9.).rgb,amb=all*all*4.*2.5+vec3(.24,.25,.27),f0=mix(vec3(.04),base,metal);
   float flake=1.+metal*step(.01,coat)*.5*(hash(floor(O.xy*260.)+floor(O.z*260.))-.5);
   vec3 deep=base*base*.28/(dot(base,vec3(.34))+.12)+base*.72; // lacquer deepens what lies under it
   vec3 under=mix(base,deep,coat)*(1.-metal*.55)*flake*(amb*A+sun*nl*mix(.5,1.,A))
@@ -860,8 +860,8 @@ vec3 physical(vec3 V,vec3 smoothN,float A){
   // Layer two: the clear coat, on the smooth body. What it reflects never reaches the paint.
   vec3 cn=normalize(smoothN+vec3(O.x*.22,(O.y-.41)*1.15,0.)*smoothstep(.75,.98,-smoothN.z)*(paint?1.:0.));
   float cv=max(dot(cn,V),.02),cl=max(dot(cn,L),0.),Fc=fres(vec3(.04),cv).x*coat;
-  vec3 see=envAt(P,reflect(-V,cn),${COATROUGH});see*=1.+.5*smoothstep(.6,1.4,dot(see,vec3(.34))); // the sky is brighter than a screen can say
-  return under*(1.-Fc)+see*min(Fc*3.4,.5)*mix(.35,1.,A)+sun*coat*fres(vec3(.04),vh).x*cl*ggx(max(dot(cn,H),0.),cl,cv,.12)*A*3.+add;}
+  vec3 see=envAt(P,reflect(-V,cn),${COATROUGH});see*=1.+.5*smoothstep(.3,1.2,dot(see,vec3(.34))); // the sky is brighter than a screen can say
+  return under*(1.-Fc)+see*min(Fc*5.,.6)*mix(.35,1.,A)+sun*coat*fres(vec3(.04),vh).x*cl*ggx(max(dot(cn,H),0.),cl,cv,.12)*A*3.+add;}
 #endif
 void main(){${CUT}
 #ifdef MAPPED
@@ -903,7 +903,7 @@ void main(){${CUT}
   gl_FragColor=vec4(min(c,1.)*alpha,alpha);}`;
   const prog=(fs)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(p,o)}
     gl.bindAttribLocation(p,0,'a');gl.bindAttribLocation(p,1,'b');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return null;
-    const u={};for(const k of['R','T','view','fit','cut','brake','px','m','tint','trim','wheel','L','eye','depth','place','verge','up','colourMap','normalMap','roughMap'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
+    const u={};for(const k of['R','T','view','fit','cut','brake','px','m','tint','trim','wheel','L','eye','depth','place','verge','up','colourMap','normalMap','roughMap','track'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
   const deep=prog(FD),lit=prog(FS),mapped=prog('#define MAPPED\n'+FS)||lit; // mapped: the prototype's physical materialif(!deep||!lit)return null;
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,(cars[0].data.length+cars[1].data.length)*4,gl.STATIC_DRAW);gl.bufferSubData(gl.ARRAY_BUFFER,0,cars[0].data);gl.bufferSubData(gl.ARRAY_BUFFER,cars[0].data.length*4,cars[1].data);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,(from+cars[1].idx.length)*4,gl.STATIC_DRAW);cars.forEach((q,i)=>gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,i*from*4,q.idx));
@@ -918,6 +918,40 @@ void main(){${CUT}
   const fb=gl.createFramebuffer(),rb=gl.createRenderbuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
   gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,CW,CH);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rb);
   gl.enable(gl.DEPTH_TEST);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  // The camera at the car: six square pictures, one per face of a cube
+  const CS=phone?128:256;let film=()=>{},filmed=0,last='';
+  const small=(v,f,names)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,'precision highp float;'+f]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(p,o)}
+    ['a','b','c'].forEach((k,i)=>gl.bindAttribLocation(p,i,k));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return null;const u={};for(const k of names)u[k]=gl.getUniformLocation(p,k);return{p,u}};
+  const PAN=`uniform sampler2D pano;vec3 sky(vec3 r){r=normalize(r);vec3 c=texture2D(pano,vec2(atan(r.x,r.z)/6.28318+.5,.5-asin(clamp(r.y,-1.,1.))/3.14159)).rgb;return c*c*${BRIGHT}.;}
+`,skyP=small('attribute vec3 a;uniform mat3 F;varying vec3 r;void main(){r=a*F;gl_Position=vec4(a.xy,.9999,1.);}','varying vec3 r;'+PAN+'void main(){gl_FragColor=vec4(sqrt(sky(r)/4.),1.);}',['F','pano']),
+    nearP=small('attribute vec3 a;attribute vec2 b;attribute vec4 c;uniform mat3 F;varying vec3 p,k;varying vec2 q;varying float wet;void main(){p=a;q=b;k=c.rgb;wet=c.a;vec3 v=F*a;gl_Position=vec4(v.xy,v.z*1.002-.1,v.z);}',
+      'varying vec3 p,k;varying vec2 q;varying float wet;uniform sampler2D art;uniform vec3 light,fog;'+PAN+`void main(){vec3 c=texture2D(art,q).rgb*k*light;
+if(wet>.5){float e=clamp(-normalize(p).y,0.,1.);c=mix(c,sky(vec3(p.x,-p.y,p.z)),.1+.55*pow(1.-e,4.));} // the damp road mirrors the sky too
+c=mix(c,fog,1.-exp(-max(0.,length(p)-8.)*.011));gl_FragColor=vec4(sqrt(c/4.),1.);}`,['F','pano','art','light','fog']);
+  if(mapped!==lit&&skyP&&nearP){
+    const cube=gl.createTexture(),panT=gl.createTexture(),artT=gl.createTexture(),eye6=gl.createFramebuffer(),eyeD=gl.createRenderbuffer(),nb=gl.createBuffer(),qb=gl.createBuffer(),carB=gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_CUBE_MAP,cube);for(let i=0;i<6;i++)gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X+i,0,gl.RGBA,CS,CS,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_CUBE_MAP,k,gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,panT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,artT);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,paintAtlas());gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,eye6);gl.bindRenderbuffer(gl.RENDERBUFFER,eyeD);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,CS,CS);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,eyeD);
+    gl.bindBuffer(gl.ARRAY_BUFFER,nb);gl.bufferData(gl.ARRAY_BUFFER,near3.byteLength,gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,3,-1,1,-1,3,1]),gl.STATIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,carB);
+    // Each face as rows: across, down, away (stored by column)
+    const FACES=[[0,0,1,0,-1,0,-1,0,0],[0,0,-1,0,-1,0,1,0,0],[1,0,0,0,0,1,0,1,0],[1,0,0,0,0,-1,0,-1,0],[1,0,0,0,-1,0,0,0,1],[-1,0,0,0,-1,0,0,0,-1]];
+    film=(d,x,cars)=>{
+      if(gl.isContextLost())return;const S2=openStorm(),A=LIT[1],same=cars?'':d+','+x+','+S2.serial;if(same&&same===last)return;last=same;const n=surround(d,x,cars);
+      if(filmed!==S2.serial){filmed=S2.serial;gl.activeTexture(gl.TEXTURE5);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,...PANO,0,gl.RGBA,gl.UNSIGNED_BYTE,S2.pano);gl.activeTexture(gl.TEXTURE0)}
+      gl.bindFramebuffer(gl.FRAMEBUFFER,eye6);gl.viewport(0,0,CS,CS);gl.disable(gl.BLEND);gl.depthMask(true);
+      gl.bindBuffer(gl.ARRAY_BUFFER,nb);gl.bufferSubData(gl.ARRAY_BUFFER,0,near3.subarray(0,n*9));gl.enableVertexAttribArray(2);
+      for(const g of[skyP,nearP]){gl.useProgram(g.p);gl.uniform1i(g.u.pano,5)}gl.uniform1i(nearP.u.art,6);gl.uniform3fv(nearP.u.light,A.up.map(v=>v*.78));gl.uniform3fv(nearP.u.fog,A.fog[0].map((v,i)=>v/255*storm0[i]));
+      for(let i=0;i<6;i++){
+        gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_CUBE_MAP_POSITIVE_X+i,cube,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(nearP.p);gl.uniformMatrix3fv(nearP.u.F,false,FACES[i]);gl.bindBuffer(gl.ARRAY_BUFFER,nb);[[3,0],[2,12],[4,20]].forEach(([k,o],j)=>gl.vertexAttribPointer(j,k,gl.FLOAT,false,36,o));gl.drawArrays(gl.TRIANGLES,0,n);
+        gl.useProgram(skyP.p);gl.uniformMatrix3fv(skyP.u.F,false,FACES[i]);gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.disableVertexAttribArray(1);gl.disableVertexAttribArray(2);gl.vertexAttribPointer(0,3,gl.FLOAT,false,12,0);gl.depthFunc(gl.LEQUAL);gl.drawArrays(gl.TRIANGLES,0,3);gl.enableVertexAttribArray(1);gl.enableVertexAttribArray(2)}
+      gl.disableVertexAttribArray(2);gl.activeTexture(gl.TEXTURE4);gl.generateMipmap(gl.TEXTURE_CUBE_MAP);gl.activeTexture(gl.TEXTURE0);
+      gl.bindBuffer(gl.ARRAY_BUFFER,carB);for(const i of[0,1])gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12);
+    };
+  }
   const rx=a=>{const c=Math.cos(a),s=Math.sin(a);return[1,0,0,0,c,s,0,-s,c]},ry=a=>{const c=Math.cos(a),s=Math.sin(a);return[c,0,-s,0,1,0,s,0,c]},rz=a=>{const c=Math.cos(a),s=Math.sin(a);return[c,s,0,-s,c,0,0,0,1]};
   const mul=(a,b)=>{const o=[];for(let j=0;j<3;j++)for(let i=0;i<3;i++)o.push(a[i]*b[j*3]+a[i+3]*b[j*3+1]+a[i+6]*b[j*3+2]);return o};
   const sT=Math.sin(TILT),cT=Math.cos(TILT);
@@ -931,7 +965,7 @@ void main(){${CUT}
     for(const[g,f]of[[deep,fb],[kind?mapped:lit,null]]){
       gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.viewport(0,0,CW,CH);gl.clearColor(0,0,0,0);gl.disable(gl.BLEND);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(g.p);
       const u=g.u;gl.uniform3f(u.view,yaw,sT,cT);gl.uniform1f(u.up,up);gl.uniform2f(u.wheel,Q.front,Q.wr);gl.uniform4f(u.fit,k*D*2/CW,k*D*2/CH,cx*2/CW-1,1-by*2/CH);
-      if(g!==deep){['colourMap','normalMap','roughMap'].forEach((k,i)=>u[k]&&gl.uniform1i(u[k],i+1));gl.uniform1f(u.brake,brake);gl.uniform1f(u.px,k);gl.uniform3fv(u.tint,tint);gl.uniform3fv(u.trim,pale?[.1,.2,.32]:[.96,.93,.85]);gl.uniform3fv(u.L,Lw);gl.uniform3f(u.eye,0,up*sT*D,-cT*D);gl.uniform1i(u.depth,0);gl.uniform2fv(u.place,place);gl.uniform3fv(u.verge,verge)}
+      if(g!==deep){['colourMap','normalMap','roughMap','track'].forEach((k,i)=>u[k]&&gl.uniform1i(u[k],i+1));gl.uniform1f(u.brake,brake);gl.uniform1f(u.px,k);gl.uniform3fv(u.tint,tint);gl.uniform3fv(u.trim,pale?[.1,.2,.32]:[.96,.93,.85]);gl.uniform3fv(u.L,Lw);gl.uniform3f(u.eye,0,up*sT*D,-cT*D);gl.uniform1i(u.depth,0);gl.uniform2fv(u.place,place);gl.uniform3fv(u.verge,verge)}
       for(const p of car.parts){
         if(p.mat===M.glass){if(g===deep)continue;gl.enable(gl.BLEND);gl.depthMask(false)}
         gl.uniform1f(u.cut,p.cut?1:0);if(g!==deep)gl.uniform1i(u.m,p.mat);
@@ -946,12 +980,13 @@ void main(){${CUT}
   // Time it once. If a live car would eat the frame, the player's car uses stills like the rivals do.
   const px=new Uint8Array(4),shot=()=>{render({kind:0,tint:[1,0,0],k:288,cx:320,by:387});gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px)};
   shot();const t0=performance.now();shot();shot();const ms=(performance.now()-t0)/2;if(ms>14){live=false;coarse=true}
-  return{ms,sT,render,spot,get tri(){return cars[course].tri},get parts(){return cars[course].parts.length},CW,CH};
+  return{ms,sT,render,film:(...a)=>film(...a),gl,spot,get tri(){return cars[course].tri},get parts(){return cars[course].parts.length},CW,CH};
 }
 const rgb=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)/255,(n>>8&255)/255,(n&255)/255]};
 // Rivals: the same model photographed from nine angles in each colour
 const YAWS=9,YAW=.145,fleets=[[],[]],fleet=()=>fleets[course];
 function photograph(id,i,kind,up=1){ // up=-1: its mirror image, at half size
+  if(kind)garage.film(60*SEG,id%2?.4:-.4); // rivals keep the reflection of the pit straight
   const k=up>0?104:52,by=up>0?300:140,yaw=(i-(YAWS-1)/2)*YAW,cx=320;
   let lo=1e9,hi=-1e9,top=1e9,end=by+12;for(const x of[-1.02,1.02])for(const z of MODELS[kind].box.slice(0,2))for(const y of[0,MODELS[kind].box[2]]){const[a,b]=garage.spot(x,y,z,yaw,k,cx,by,up);lo=Math.min(lo,a);hi=Math.max(hi,a);top=Math.min(top,b);end=Math.max(end,b)}
   lo=Math.floor(lo-4);top=Math.floor(top-4);const w=Math.ceil(hi+4)-lo,h=Math.ceil(end+4)-top,src=garage.render({kind,up,yaw,tint:rgb(COL[id]),k,cx,by,spin:id});
@@ -1164,9 +1199,86 @@ const GROUND={c:['#93a94a','#879d42'],s:['#fbd694','#f3c984'],h:['#a9b852','#9da
 /* One sun, ahead and to the left. Everything lit or shaded takes its direction from here. */
 const SUN_UP=9*Math.PI/180;
 const sunAt=()=>{const f=U*CAMD,x=-.26*W;return{x,y:Math.tan(SUN_UP)*Math.hypot(x,f),f}}; // on screen, from the middle of the horizon
+/* ---------- The storm over the Grand Prix circuit ----------
+   One panorama of the sky is the only source of light there. It is painted once from noise: heavy cloud, a curtain of rain
+   and one break where the sun gets through. Everything else is measured from it: how bright and what colour the light is
+   from above, from the sun's side and from away from it, the fog, and how dark the whole scene should be. */
+const LIT=[{fog:[[214,186,178],[255,208,132]],hills:['#c9b79c','#8f9f80'],sea:['#e8bf8a','#6fb3ab','#0f8390'],shade:.56,rays:1,warm:1}];
+let storm=null, skyOf=0; // the panorama and what was measured from it; which track the sky on screen belongs to
+const air=()=>LIT[course]||LIT[0], PANO=[512,256], BRIGHT=4; // the panorama's size; the strongest light it can hold, where 1 is a white wall
+let gust=null;
+function openStorm(){
+  const key=W+'x'+H;if(storm&&storm.key===key)return storm;
+  if(!gust){const old=seed;seed=6161;const f=soft(6),n=512;gust=new Float32Array(n*n);for(let y=0,i=0;y<n;y++)for(let x=0;x<n;x++)gust[i++]=f(x/n,y/n);seed=old}
+  const nz=(u,v)=>{u=(u-Math.floor(u))*512;v=(v-Math.floor(v))*512;const i=u|0,j=v|0,p=u-i,q=v-j,a=(i+1)&511,b=((j+1)&511)*512,c=j*512;return(gust[c+(i&511)]*(1-p)+gust[c+a]*p)*(1-q)+(gust[b+(i&511)]*(1-p)+gust[b+a]*p)*q};
+  const s=sunAt(),L=norm([s.x/s.f,s.y/s.f*1.15,1]),o=[0,0,0];
+  const look=(x,y,z)=>{ // light arriving from one direction
+    if(y<0){const k=Math.exp(y*7);o[0]=.17+.2*k;o[1]=.2+.2*k;o[2]=.15+.25*k;return o}
+    const r=1/(y+.11)*.12,u=x*r,v=z*r,a=nz(u+.31,v+.17),b=nz(u*2.7+a*.12,v*2.7+.5),d=a*.62+b*.4,t=smooth(-.5,.55,d),low=Math.exp(-y*8),near=Math.max(0,x*L[0]+y*L[1]+z*L[2]);
+    const top=.62+.38*Math.exp(-y*2);o[0]=lerp(.15,.5,t)*top;o[1]=lerp(.18,.55,t)*top;o[2]=lerp(.24,.63,t)*top; // heavy cloud, lighter where it is thin
+    o[0]=lerp(o[0],.56,low*.75);o[1]=lerp(o[1],.6,low*.75);o[2]=lerp(o[2],.63,low*.75);
+    const az=Math.atan2(x,z),rain=smooth(.35,.6,az)*(1-smooth(1.25,1.6,az))*smooth(.42,.05,y)*(.75+.25*nz(az*3.1,y*.12)); // rain falling on the right
+    for(const q of[0,1,2])o[q]*=1-rain*.5;
+    const glow=near**9*(.35+.65*t),gap=smooth(.955,.998,near+b*.022)*smooth(-.75,.15,d+near*.3); // light spreading through the cloud, and the break itself
+    o[0]+=glow*.5+gap*2.3;o[1]+=glow*.39+gap*1.75;o[2]+=glow*.22+gap*.95;return o};
+  const[w,h]=PANO,pano=new Uint8Array(w*h*4),sum={up:[0,0,0,0],sun:[0,0,0,0],away:[0,0,0,0]},rim=[[0,0,0,0],[0,0,0,0]];
+  for(let y=0,i=0;y<h;y++){const e=(.5-(y+.5)/h)*Math.PI,ce=Math.cos(e),se=Math.sin(e);for(let x=0;x<w;x++,i+=4){
+    const a=((x+.5)/w-.5)*Math.PI*2,dx=Math.sin(a)*ce,dz=Math.cos(a)*ce,c=look(dx,se,dz);
+    for(const q of[0,1,2])pano[i+q]=255*Math.sqrt(Math.min(1,c[q]/BRIGHT));pano[i+3]=255;
+    const add=(m,k)=>{if(k>0){for(const q of[0,1,2])m[q]+=c[q]*k*ce;m[3]+=k*ce}},g=(dx*L[0]+dz*L[2])/Math.hypot(L[0],L[2]);
+    add(sum.up,se);add(sum.sun,g);add(sum.away,-g);if(se>0&&se<.16)add(rim[g>.8?1:0],g>.8||g<.3?1:0)}}
+  const mean=m=>[0,1,2].map(q=>m[q]/m[3]),up=mean(sum.up),sun=mean(sum.sun),away=mean(sum.away),grey=v=>v[0]*.3+v[1]*.6+v[2]*.1,k=grey(up);
+  const back=make(W>>1,Math.ceil((hor+32)/2),g=>{const m=g.createImageData(W>>1,Math.ceil((hor+32)/2)),M=m.width;let i=0; // the part in front of the camera
+    for(let y=0;y<m.height;y++)for(let x=0;x<M;x++,i+=4){const X=(x*2-W/2)/s.f,Y=(hor-y*2)/s.f,l=1/Math.hypot(X,Y,1),c=look(X*l,Math.max(0,Y*l),l);for(const q of[0,1,2])m.data[i+q]=255*Math.min(1,c[q]/storm0[q]);m.data[i+3]=255}
+    g.putImageData(m,0,0)});
+  // Torn low cloud that slides past as the road turns
+  const scud=make(1024,200,g=>{const m=g.createImageData(1024,200);for(let y=0,i=0;y<200;y++)for(let x=0;x<1024;x++,i+=4){const d=nz(x/1024,y/420)*.7+nz(x/1024*3,y/150+.3)*.4,v=smooth(.02,.5,d)*smooth(0,.35,y/200)*smooth(1,.6,y/200);m.data[i]=58;m.data[i+1]=68;m.data[i+2]=82;m.data[i+3]=170*v}g.putImageData(m,0,0)});
+  const css=v=>`rgb(${v.map(q=>Math.round(255*clamp(q,0,1)))})`,fogOf=m=>mean(m).map((q,i)=>Math.min(255,255*q/storm0[i]));
+  LIT[1]={fog:[fogOf(rim[0]),fogOf(rim[1])],hills:['#66747a','#4d5f52'],sea:['#7d8a86','#5f7059','#5c7046'],shade:.34,rays:.42,warm:.3,grade:css(storm0),
+    up:up.map(q=>q/k),sun:sun.map(q=>q/k),away:away.map(q=>q/k)};
+  return storm={key,pano,back,scud,L,serial:(storm?.serial||0)+1};
+}
+const storm0=[.76,.8,.87]; // the storm's own dimness and tint, laid over the finished picture
+/* The live reflection: a camera at the car looks in all six directions every frame, at a simple model of what is around it
+   (road, kerbs, grass, boards, stands with their crowds, trees, gantry and the other cars) under the same panorama. */
+const ATLAS={ads:[0,40,8000],tyres:[40,24,1500],seats:[64,160,5400],bank:[224,128,5400],pits:[352,128,4800]};
+const paintAtlas=()=>make(512,512,g=>{g.fillStyle='#fff';g.fillRect(0,0,512,512);
+  for(const[k,t]of Object.entries({ads:boards(0),tyres:tyreWall(),seats:people('seats',0,0),bank:people('bank',0,0),pits:garages()})){const[y,h]=ATLAS[k];g.drawImage(t.at['0,0'],0,y,512,h)}});
+const near3=new Float32Array(9*6*4200);
+function surround(d,px0,cars){ // fills near3 with triangles around distance d along the lap, in car lengths from the camera; returns how many corners
+  const{segs,N,LEN}=TRACKS[1],K=270,EYE=[0,.55,1.5]; // the camera sits in the middle of the car
+  let o=0;d=mod(d,LEN);const i0=Math.floor(d/SEG),f=d/SEG-i0,X=new Float32Array(160),A=64,g=j=>segs[mod(i0+j,N)];
+  let x=0,dx=-g(0).curve*f;for(let j=0;j<90;j++){X[A+j]=x;x+=dx;dx+=g(j).curve}
+  x=0;dx=-g(0).curve*f;for(let j=0;j>-60;j--){X[A+j]=x;dx-=g(j-1).curve;x-=dx}
+  const x0=lerp(X[A],X[A+1],f),y0=lerp(g(0).y1,g(0).y2,f);
+  const V=(p,u,v,c,k)=>{if(o+9>near3.length)return;near3[o++]=p[0];near3[o++]=p[1];near3[o++]=p[2];near3[o++]=u;near3[o++]=v;near3[o++]=c[0];near3[o++]=c[1];near3[o++]=c[2];near3[o++]=k};
+  const quad4=(a,b,c,e,col,k=0,t)=>{const q=t||[0,.99,0,.99];V(a,q[0],q[1],col,k);V(b,q[2],q[1],col,k);V(c,q[2],q[3],col,k);V(a,q[0],q[1],col,k);V(c,q[2],q[3],col,k);V(e,q[0],q[3],col,k)};
+  const at3=(j,a,h)=>[(X[A+j]-x0+(a-px0)*ROAD)/K-EYE[0],(g(j).y1-y0+h)/K-EYE[1],(j-f)*SEG/K-EYE[2]];
+  const WHITE=[.95,.92,.86],RED=[.85,.16,.1],TAR=[.27,.28,.31];
+  const crate=(m,x1,x2,y1,y2,z1,z2,c)=>{const P=(x,y,z)=>[m[0]+x,m[1]+y,m[2]+z],s=c.map(v=>v*.72);quad4(P(x1,y2,z1),P(x2,y2,z1),P(x2,y2,z2),P(x1,y2,z2),c);for(const z of[z1,z2])quad4(P(x1,y1,z),P(x2,y1,z),P(x2,y2,z),P(x1,y2,z),s);for(const x of[x1,x2])quad4(P(x,y1,z1),P(x,y1,z2),P(x,y2,z2),P(x,y2,z1),s)};
+  for(let j=-48;j<84;){
+    const n=Math.abs(j)<14?1:Math.abs(j)<32?2:4,e=j+n,q=g(j),odd=(q.i>>2)%2;
+    const flat3=(a,b,h,c,k=0)=>quad4(at3(j,a,h),at3(j,b,h),at3(e,b,h),at3(e,a,h),c,k);
+    flat3(-1,1,0,TAR,1);for(const s of[-1,1]){flat3(s*.92,s*.945,3,WHITE);flat3(s*1,s*1.1,4,Math.abs(q.curve)>1.6?odd?RED:WHITE:[.4,.46,.24]);
+      const gravel=q.gravel===s,pit=s<0&&q.stand[0]?.k==='pits';flat3(s*1.1,s*2.1,0,gravel?[.72,.63,.46]:pit?[.36,.38,.39]:odd?[.42,.5,.24]:[.38,.46,.22]);flat3(s*2.1,s*9,0,[.33,.41,.21])}
+    for(const side of[0,1]){const s=side?1:-1,st=q.stand[side],k=st&&SHAPE[st.k];
+      const face=(name,a,h,b,h2,c)=>{const[y,t,len]=ATLAS[name],u=mod(q.i*SEG,len)/len;quad4(at3(j,s*a,h),at3(e,s*a,h),at3(e,s*b,h2),at3(j,s*b,h2),c,0,[u,(y+t-1)/512,u+n*SEG/len,(y+1)/512])},plain=(a,h,b,h2,c)=>quad4(at3(j,s*a,h),at3(e,s*a,h),at3(e,s*b,h2),at3(j,s*b,h2),c);
+      if(st?.k!=='pits')face(q.wall[side],WALLX,0,WALLX,WALLH,[1,1,1]);
+      if(st){if(st.k==='pits')face('pits',k.x0,0,k.x0,k.h1,[1,1,1]);
+        else{face(st.k==='bank'?'bank':'seats',k.x0,k.h0,k.x1,k.h1,side?[1,1,1]:[.8,.8,.86]);plain(k.x0,0,k.x0,k.h0,[.6,.58,.56]);
+          if(st.k==='roof'){plain(k.x1,k.h1,k.x1,k.top,[.35,.31,.32]);plain(k.x1,k.top,k.lip,k.top-60,[.3,.27,.3]);plain(k.lip,k.top-120,k.lip,k.top+110,(q.i>>3)%2?RED:WHITE)}}}}
+    if(j>-20&&j<44)for(let m=j;m<e;m++)for(const[a,w,r]of g(m).trees||[]){if(Math.abs(a)>6)continue;const p=at3(m,a,0),l=Math.hypot(p[0],p[2])||1,ux=p[2]/l*w/K*.42,uz=-p[0]/l*w/K*.42,t=w*r/K;
+      quad4([p[0]-ux,p[1]+t*(r>1?.05:.45),p[2]-uz],[p[0]+ux,p[1]+t*(r>1?.05:.45),p[2]+uz],[p[0]+ux*(r>1?.2:.8),p[1]+t,p[2]+uz*(r>1?.2:.8)],[p[0]-ux*(r>1?.2:.8),p[1]+t,p[2]-uz*(r>1?.2:.8)],[.2,.33,.19])}
+    for(let m=j;m<e;m++)if(g(m).i===2){const p=at3(m,0,0),w=ROAD*1.18/K;for(const s of[-1,1])crate([p[0]+s*w,p[1],p[2]],-.15,.15,0,7,0,.3,WHITE);crate(p,-w,w,7,8.8,0,.3,[.05,.2,.25])}
+    j=e}
+  if(cars)for(const r of cars){const dz=mod(r.d-d+LEN/2,LEN)-LEN/2;if(dz<-9000||dz>12000)continue;const t=dz/SEG+f,j=Math.floor(t),p=at3(j,r.x,0),q=at3(j+1,r.x,0),m=[0,1,2].map(i=>lerp(p[i],q[i],t-j)),c=rgb(COL[r.id]);
+    crate(m,-.97,.97,.14,.62,0,4.7,c);crate(m,-.42,.42,.62,1.05,1.2,3.3,[.08,.1,.12]);crate(m,-.95,.95,1,1.09,-.4,0,c);for(const s of[-.8,.8])for(const z of[.5,3.6])crate(m,s-.17,s+.17,0,.7,z,z+.7,[.04,.04,.05])}
+  return o/9;
+}
 let sky,skyH=0;
 function bakeSky(){ // the sky never moves, so its noise is painted once per window size
-  const h=skyH=Math.ceil(hor+32);
+  const h=skyH=Math.ceil(hor+32);skyOf=course;
+  if(course){const S2=openStorm();sky=make(cv.width,Math.ceil(h*px),c=>{c.scale(px,px);c.imageSmoothingQuality='high';c.drawImage(S2.back,0,0,W,h);noise(c,()=>c.fillRect(0,0,W,h+1),0,0,2.3,.3,1/px)});return}
   sky=make(cv.width,Math.ceil(h*px),c=>{c.scale(px,px);
   const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#3a8fae');g.addColorStop(.55,'#b9cdb4');g.addColorStop(.82,'#ffd08a');g.addColorStop(1,'#ffa95e');
   c.fillStyle=g;c.fillRect(0,0,W,h+1);noise(c,()=>c.fillRect(0,0,W,h+1),0,0,2.3,.55,1/px);
@@ -1175,17 +1287,18 @@ function bakeSky(){ // the sky never moves, so its noise is painted once per win
 function backdrop(h,land,c=main){ // land: where the ground begins; nothing below it shows
   c.drawImage(sky,0,h-skyH,W,skyH);
   const R=Math.max(W,900),o=S.bg*R*2;
-  const sun=sunAt();c.drawImage(tone&&c===main?sunKey:sunArt,W/2+sun.x-U*.2,h-sun.y-U*.2,U*.4,U*.4);
-  for(let i=0;i<6;i++){const x=mod(i*R*.37-o*.35,R*2.2)-R*.3,y=h*(.18+(i*37%50)/100),q=U*(.1+i%3*.04);
+  const sun=sunAt(),mood=air();if(course){const w=R*1.6,x=-mod(o*.35,w),t=U*.62;for(let i=0;x+i*w<W;i++)c.drawImage(storm.scud,x+i*w,h-t*1.12,w+1,t)}
+  else c.drawImage(tone&&c===main?sunKey:sunArt,W/2+sun.x-U*.2,h-sun.y-U*.2,U*.4,U*.4);
+  if(!course)for(let i=0;i<6;i++){const x=mod(i*R*.37-o*.35,R*2.2)-R*.3,y=h*(.18+(i*37%50)/100),q=U*(.1+i%3*.04);
     c.drawImage(cloudArt[i],x-q*2.3,y-q*1.2,q*4.6,q*1.7)}
   // Sea with headlands behind and in front
-  const g=c.createLinearGradient(0,h,0,H);g.addColorStop(0,'#e8bf8a');g.addColorStop(.12,'#6fb3ab');g.addColorStop(.4,'#0f8390');c.fillStyle=g;const deep=Math.max(4,land-h+2);c.fillRect(0,h,W,deep);noise(c,()=>c.fillRect(0,h,W,deep),-o*.9,h,1.7,1,1/px);
-  [['#c9b79c',.17,.5,1.1],['#8f9f80',.1,.8,2.3]].forEach(([col,amp,f,ph])=>{
+  const g=c.createLinearGradient(0,h,0,H);mood.sea.forEach((k,i)=>g.addColorStop([0,.12,.4][i],k));c.fillStyle=g;const deep=Math.max(4,land-h+2);c.fillRect(0,h,W,deep);noise(c,()=>c.fillRect(0,h,W,deep),-o*.9,h,1.7,1,1/px);
+  [[mood.hills[0],.17,.5,1.1],[mood.hills[1],.1,.8,2.3]].forEach(([col,amp,f,ph])=>{
     c.fillStyle=col;c.beginPath();c.moveTo(0,h+2);
     for(let x=0;x<=W+12;x+=12){const a=(x+o*f)/R*Math.PI*2; // whole cycles over 2R, so the wrap has no seam
       const y=Math.sin(a+ph)*.5+Math.sin(a*2+ph*2)*.3+Math.sin(a*5+ph)*.1;c.lineTo(x,h+2-Math.max(0,y+.12)*U*amp)}
     c.lineTo(W+12,h+2);c.fill();noise(c,()=>c.fill(),-o*f,h,1.1,.9,1/px)});
-  c.fillStyle='#ffffff70';for(let i=0;i<9;i++)c.fillRect(mod(i*173-o*.9,W+80)-80,h+6+i*i*1.3,30+i*7,1.5);
+  if(!course){c.fillStyle='#ffffff70';for(let i=0;i<9;i++)c.fillRect(mod(i*173-o*.9,W+80)-80,h+6+i*i*1.3,30+i*7,1.5)}
 }
 // Noise on one stretch of ground, fixed to the world. Tall stretches are cut into slices so the perspective holds.
 const pow2=v=>2**Math.round(Math.log2(v));
@@ -1208,8 +1321,8 @@ function rough(a,e,z1,z2,yb,yt,cam){
 const FOG=2.3e-4, FOGH=480, REACH=3.5; // density at the ground per unit of distance; height at which it has thinned to a third; heights drawn
 let slab=4, mistArt=[], floorArt, mistFor=''; // slab: thickness in road segments, doubled on slow devices
 function bakeMist(){ // colour by angle from the sun: gold towards it, dusty mauve away
-  const key=W+'x'+H;if(mistFor===key)return;mistFor=key;
-  const q=sunAt(),w=160,h=64,px4=(m,i,x,a)=>{const d=(W*x/w-W/2-q.x)/q.f,p=1/(1+d*d*3.2);m[i]=lerp(214,255,p);m[i+1]=lerp(186,208,p);m[i+2]=lerp(178,132,p);m[i+3]=255*clamp(a*(.8+.2*p),0,1)};
+  const key=W+'x'+H+course,[far,sunny]=air().fog;if(mistFor===key)return;mistFor=key;
+  const q=sunAt(),w=160,h=64,px4=(m,i,x,a)=>{const d=(W*x/w-W/2-q.x)/q.f,p=1/(1+d*d*3.2);m[i]=lerp(far[0],sunny[0],p);m[i+1]=lerp(far[1],sunny[1],p);m[i+2]=lerp(far[2],sunny[2],p);m[i+3]=255*clamp(a*(.8+.2*p),0,1)};
   mistArt=[0,1,2,3].map(v=>make(w,h,g=>{const m=g.createImageData(w,h);
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const t=(h-1-y)/(h-1)*REACH,u=x/w*Math.PI*2,
       wisp=1+.3*t*(Math.sin(u*2+v*1.7+t)*.5+Math.sin(u*5-v*2.3-t*2)*.3+Math.sin(u*9+v*4.1+t*3)*.2); // ragged on top, even at the ground
@@ -1232,7 +1345,7 @@ const RAYPOWER=1, beam=[0,1].map(()=>{const e=document.createElement('canvas');r
 let beamAge=0,beamNow=null;
 function shafts(view,h,land){
   const k=1/5,w=Math.ceil(W*k),hh=Math.ceil(H*k),q=sunAt(),X=W/2+q.x,Y=h-q.y;let[a,b]=beam;
-  const lay=()=>{if(tone)return;c.globalCompositeOperation='screen';c.globalAlpha=RAYPOWER;c.drawImage(beamNow,0,0,w,hh,0,0,w/k,hh/k);c.globalCompositeOperation='source-over';c.globalAlpha=1};
+  const lay=()=>{if(tone)return;c.globalCompositeOperation='screen';c.globalAlpha=RAYPOWER*air().rays;c.drawImage(beamNow,0,0,w,hh,0,0,w/k,hh/k);c.globalCompositeOperation='source-over';c.globalAlpha=1};
   if(slab>4&&beamNow&&beamNow.width===w&&beamNow.height===hh&&++beamAge%3)return lay(); // slow devices: a new picture every third frame
   for(const v of beam)if(v.e.width!==w||v.e.height!==hh){v.e.width=w;v.e.height=hh}
   let g=a.g;g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.clearRect(0,0,w,hh);g.setTransform(k,0,0,k,0,0);
@@ -1246,12 +1359,12 @@ function shafts(view,h,land){
   g.globalCompositeOperation='destination-over';
   const R=U*.62,glow=g.createRadialGradient(X,Y,0,X,Y,R);glow.addColorStop(0,'#fff0d0');glow.addColorStop(.22,'#ffcf8a');glow.addColorStop(.3,'#9c6630');glow.addColorStop(.6,'#3a2410');glow.addColorStop(1,'#000');
   // Thin cloud lets the light through unevenly: a fan of brighter and dimmer sectors, turning very slowly (first here, so on top)
-  g.fillStyle='#000000a0';const turn=calm?0:S.bg*2;for(let i=0;i<11;i++){const t=i/11*Math.PI*2+Math.sin(i*2.4)*.2+turn,v=.09+.07*Math.sin(i*1.9);g.beginPath();g.moveTo(X,Y);g.lineTo(X+Math.cos(t-v)*W*2,Y+Math.sin(t-v)*W*2);g.lineTo(X+Math.cos(t+v)*W*2,Y+Math.sin(t+v)*W*2);g.fill()}
+  g.fillStyle=course?'#00000038':'#000000a0';const turn=calm?0:S.bg*2;for(let i=0;i<11;i++){const t=i/11*Math.PI*2+Math.sin(i*2.4)*.2+turn,v=.09+.07*Math.sin(i*1.9);g.beginPath();g.moveTo(X,Y);g.lineTo(X+Math.cos(t-v)*W*2,Y+Math.sin(t-v)*W*2);g.lineTo(X+Math.cos(t+v)*W*2,Y+Math.sin(t+v)*W*2);g.fill()}
   g.fillStyle=glow;g.fillRect(0,0,W,H);
   for(const m of[1.08,1.17,1.36,1.8,3]){ // each pass doubles the number of copies along the ray
     g=b.g;g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='copy';g.globalAlpha=1;g.drawImage(a.e,0,0);
     g.globalCompositeOperation='source-over';g.globalAlpha=.5;g.setTransform(m,0,0,m,X*k*(1-m),Y*k*(1-m));g.drawImage(a.e,0,0);[a,b]=[b,a]}
-  if(!tone){g=a.g;g.setTransform(k,0,0,k,0,0);g.globalAlpha=.85;oval(g,'#000',X,Y,U*.4*170/540,U*.4*170/540);g.globalAlpha=1} // no last pass: keep the rays off the sun's face, so they cannot bleach it
+  if(!tone&&!course){g=a.g;g.setTransform(k,0,0,k,0,0);g.globalAlpha=.85;oval(g,'#000',X,Y,U*.4*170/540,U*.4*170/540);g.globalAlpha=1} // no last pass: keep the rays off the sun's face, so they cannot bleach it
   beamNow=a.e;lay();
 }
 /* ---------- Motion blur ----------
@@ -1340,6 +1453,7 @@ function trace(view,frac,bySeg){ // fill in the map and the table
   g.globalAlpha=1;
 }
 function draw(dt){
+  if(skyOf!==course){bakeSky();bakeMist()}
   const p=S.p,cam=p.d-PZ,z0=mod(cam,LEN),b=segs[Math.floor(z0/SEG)%N],frac=(z0%SEG)/SEG;
   const ps=at(p.d),pf=mod(p.d,SEG)/SEG,camY=CAMH+lerp(ps.y1,ps.y2,pf);
   c.save();
@@ -1433,7 +1547,8 @@ function draw(dt){
   }
   if(smear&&!calm&&p.v>MAX*.03){trace(view,frac,bySeg);smear()}
   shafts(view,h,clip);hero(dt);for(const f of late)f(); // light rays pass behind the player's car
-  c.fillStyle='rgba(255,140,50,.1)';c.fillRect(-20,-20,W+40,H+40); // everything takes a little of the sun's colour
+  if(course){c.globalCompositeOperation='multiply';c.fillStyle=air().grade;c.fillRect(-20,-20,W+40,H+40);c.globalCompositeOperation='source-over'}
+  else{c.fillStyle='rgba(255,140,50,.1)';c.fillRect(-20,-20,W+40,H+40)} // everything takes a little of the sun's colour
   burnOn(dt);
   c.restore();
   if(p.boost&&!calm){c.strokeStyle='#ffffff90';c.lineWidth=2;c.beginPath();
@@ -1457,6 +1572,7 @@ function hero3d(p,pct,dt){
   const yaw=p.turn*pct*.17,q=garage.CW/360,step=Math.min(1,dt*7),acc=dt?clamp((p.v-pose.v)/dt/MAX,-1,1):0;pose.v=p.v;
   pose.roll+=(p.turn*pct*.05-pose.roll)*step;pose.dive+=(-acc*.03-pose.dive)*step;pose.stop+=((p.brake?1:0)-pose.stop)*Math.min(1,dt*18);pose.spin=mod(pose.spin+p.v*dt/(MODELS[course].wr*270),Math.PI*2);
   const spot=(x,y,z)=>garage.spot(x,y,z,yaw,PXU,180,218);
+  if(live&&course)garage.film(p.d,p.x,S.cars); // the live reflection, every frame
   if(live){const src=garage.render({yaw,roll:pose.roll,dive:pose.dive,lift:calm?0:Math.sin(p.d*.011)*.006*pct,steer:p.turn*.32,spin:pose.spin,brake:pose.stop,tint:rgb(COL[0]),place:[p.x*ROAD/270,mod(p.d,SEG*8)/270],verge:rgb(GROUND[at(p.d).zone][0]),k:PXU*q,cx:180*q,by:218*q});
     if(!src)return false;hg.drawImage(src,0,0,360,garage.CH/q)}
   else{const set=fleet()[0];if(!set)return false;const i=clamp(Math.round(yaw/YAW),-1,1)+(YAWS-1)/2,f=set[i],w=f.w*PXU,h=w*f.img.height/f.img.width;hg.drawImage(f.img,180+f.off*PXU-w/2,218+f.foot*PXU-h,w,h)}
@@ -1527,7 +1643,7 @@ function openTone(){
   const cv=document.createElement('canvas'),gl=cv.getContext('webgl',{alpha:false,antialias:false,depth:false});if(!gl)return null;
   const P=gl.createProgram();
   for(const[type,src]of[[gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'],[gl.FRAGMENT_SHADER,`precision highp float;
-uniform sampler2D img,rays,fire;uniform vec2 res;uniform vec3 disc,sun;uniform vec4 box,car;uniform float px,ray,ev;
+uniform sampler2D img,rays,fire;uniform vec2 res;uniform vec3 disc,sun;uniform vec4 box,car;uniform float px,ray,ev,warm;
 // Stephen Hill's fit of the ACES reference and output transforms
 vec3 aces(vec3 c){
   vec3 v=c*mat3(.59719,.35458,.04823,.07600,.90834,.01566,.02840,.13383,.83777);
@@ -1537,7 +1653,7 @@ void main(){
   vec2 p=vec2(gl_FragCoord.x/px,res.y-gl_FragCoord.y/px);
   vec3 s=texture2D(img,p/res).rgb,c=pow(s,vec3(2.2));
   float y=dot(c,vec3(.2126,.7152,.0722));c=max(mix(vec3(y),c,1.16),0.)*(1.+1.1*y*y*y);
-  c*=mix(vec3(1.),vec3(1.42,.93,.62),smoothstep(.12,.75,y)); // ACES bleaches orange towards yellow: lean the bright tones the other way first
+  c*=mix(vec3(1.),vec3(1.42,.93,.62),smoothstep(.12,.75,y)*warm); // ACES bleaches orange towards yellow: lean the bright tones the other way first
   // painted whites were already squeezed: give them back some strength, and a little colour
   float d=length(p-disc.xy)/disc.z,k=smoothstep(.22,.55,min(s.r,s.g)-s.b)*(1.-smoothstep(1.01,1.05,d)); // how much of the sun shows here
   c=mix(c,sun*mix(vec3(1.),vec3(.8,.62,.4),smoothstep(.3,1.,d)),k); // a little darker and redder towards its rim
@@ -1550,7 +1666,7 @@ void main(){
 }`]]){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(P,o)}
   gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS))return null;gl.useProgram(P);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const l=gl.getAttribLocation(P,'a');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
-  const u={};for(const k of['res','disc','sun','box','car','px','ray','ev'])u[k]=gl.getUniformLocation(P,k);
+  const u={};for(const k of['res','disc','sun','box','car','px','ray','ev','warm'])u[k]=gl.getUniformLocation(P,k);
   ['img','rays','fire'].forEach((k,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.uniform1i(gl.getUniformLocation(P,k),i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
     for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b)});
   const send=(i,e)=>{gl.activeTexture(gl.TEXTURE0+i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,e)};
@@ -1559,8 +1675,8 @@ void main(){
     const w=main.canvas.width,hh=main.canvas.height;if(cv.width!==w||cv.height!==hh){cv.width=w;cv.height=hh;gl.viewport(0,0,w,hh)}
     send(0,main.canvas);if(beamNow)send(1,beamNow);if(fireBox)send(2,fireC);
     const q=sunAt(),z=CARW/PZ*CAMD*U;
-    gl.uniform2f(u.res,w/px,hh/px);gl.uniform3f(u.disc,W/2+q.x,h-q.y,U*.4*170/540);gl.uniform3fv(u.sun,SUN);gl.uniform4fv(u.box,fireBox||[0,0,0,0]);
-    gl.uniform4f(u.car,W/2,base-z*.2,z*.55,z*.34);gl.uniform1f(u.px,px);gl.uniform1f(u.ray,RAYLIGHT);gl.uniform1f(u.ev,EXPOSURE);
+    gl.uniform2f(u.res,w/px,hh/px);gl.uniform3f(u.disc,W/2+q.x,h-q.y,course?1e-3:U*.4*170/540);gl.uniform1f(u.warm,air().warm);gl.uniform3fv(u.sun,SUN);gl.uniform4fv(u.box,fireBox||[0,0,0,0]);
+    gl.uniform4f(u.car,W/2,base-z*.2,z*.55,z*.34);gl.uniform1f(u.px,px);gl.uniform1f(u.ray,RAYLIGHT*air().rays);gl.uniform1f(u.ev,EXPOSURE);
     gl.drawArrays(gl.TRIANGLES,0,3);
     c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(cv,0,0);c.restore();
   };
@@ -1848,7 +1964,7 @@ void main(){
   gl_Position=z0<460.?vec4(2.,2.,2.,1.):seen(q);
 }`.replace('-lens_x()','-pan').replace('uniform float t,','uniform float pan,t,');
   const FS=`#version 300 es
-precision highp float;in vec3 N,C,P;in vec4 look;in float hide;flat in float id;uniform vec3 L;uniform vec4 lens;uniform vec2 size,sunx;out vec4 o;
+precision highp float;in vec3 N,C,P;in vec4 look;in float hide;flat in float id;uniform vec3 L,up,toSun,away,fog0,fog1;uniform vec4 lens;uniform vec2 size,sunx;out vec4 o;
 float h3(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.55);}
 float soft(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 void main(){
@@ -1861,17 +1977,17 @@ void main(){
   if(id==6.)c=vec3(.47,.33,.23)*(.8+.4*soft(P*vec3(9.,2.,9.)));
   float leaf=id==7.?1.:0.;if(leaf>.5){float k=soft(P*5.)*.6+soft(P*14.)*.4;c*=.62+.75*k;c=mix(c,vec3(.68,.72,.34),.35*smoothstep(.1,.9,n.y)*k);}
   if(id==9.){o=vec4(1.,.95,.8,1.);return;}
-  float sun=max(dot(n,L),0.),sky=.5+.5*n.y,through=leaf*pow(max(dot(-n,L),0.),2.)*.2;
-  c*=(vec3(.66,.64,.68)+vec3(.16,.17,.17)*sky+vec3(.62,.44,.24)*(sun+through))*shade;
+  float sun=max(dot(n,L),0.),sky=.5+.5*n.y,lean=.5+.5*dot(n.xz,normalize(L.xz)),through=leaf*pow(max(dot(-n,L),0.),2.)*.2;
+  c*=(up*(.3+.38*sky)+mix(away,toSun,lean)*.27+vec3(.34,.26,.15)*(sun+through))*shade; // all of it measured from the panorama
   // The same fog the painted scenery stands in: thick at the ground, gold towards the sun
   float y1=look.w,span=max(abs(${CAMH}.-y1),1.),lo=max(min(y1,${CAMH}.),0.),hi=lo+span,thick=${FOGH}.*(exp(-lo/${FOGH}.)-exp(-hi/${FOGH}.))/span;
   float d=(gl_FragCoord.x-sunx.x)/sunx.y,g=1./(1.+d*d*3.2),f=(1.-exp(-${FOG}*max(0.,look.z-2300.)*thick))*(.8+.2*g);
-  o=vec4(mix(c,mix(vec3(.84,.73,.7),vec3(1.,.815,.52),g),f),1.);
+  o=vec4(mix(c,mix(fog0,fog1,g),f),1.);
 }`;
   const VD=HEAD+`uniform float pan;layout(location=0)in vec3 a;void main(){float z;vec4 r=road(a.x,z);gl_Position=seen(vec3(r.x+a.y*${ROAD}.-pan,r.y+a.z,z));}`,FD=`#version 300 es
 precision mediump float;out vec4 o;void main(){o=vec4(0.);}`;
   const program=(v,f)=>{const p=gl.createProgram();for(const[k,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const o=gl.createShader(k);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(p,o)}
-    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.warn(gl.getProgramInfoLog(p));return null}const u={};for(const k of['way','cam','lens','size','pan','t','cheer','mine','kind','L','sunx'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
+    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.warn(gl.getProgramInfoLog(p));return null}const u={};for(const k of['way','cam','lens','size','pan','t','cheer','mine','kind','L','sunx','up','toSun','away','fog0','fog1'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
   const main3=program(VS,FS),only=program(VD,FD);if(!main3||!only)return null;
   const was=course;pick(1);const{put,solid}=plant(),models=fieldModels(),lap=N,sorts=[];
   const KINDN={person:0,flag:1,mast:2,post:3,cypress:4,pine:4,cables:6};let copies=0;
@@ -1899,7 +2015,7 @@ precision mediump float;out vec4 o;void main(){o=vec4(0.);}`;
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,DRAW+1,1,0,gl.RGBA,gl.FLOAT,way);
     const q=sunAt(),L=norm([q.x/q.f,q.y/q.f,1]);
     for(const g of[only,main3]){const u=g.u;gl.useProgram(g.p);gl.uniform1i(u.way,0);gl.uniform4f(u.cam,first+frac,lap,camY,frac);gl.uniform4f(u.lens,.5,hor/H,U/W,U/H);gl.uniform2f(u.size,w,h);gl.uniform1f(u.pan,S.p.x*ROAD);
-      if(g===main3){gl.uniform1f(u.t,calm?0:S.t%5236+.01);gl.uniform1f(u.cheer,calm?0:S.cheer||0);gl.uniform1f(u.mine,mod(S.p.d,LEN)/SEG);gl.uniform3fv(u.L,L);gl.uniform2f(u.sunx,(W/2+q.x)*w/W,q.f*w/W)}}
+      if(g===main3){gl.uniform1f(u.t,calm?0:S.t%5236+.01);gl.uniform1f(u.cheer,calm?0:S.cheer||0);gl.uniform1f(u.mine,mod(S.p.d,LEN)/SEG);gl.uniform3fv(u.L,L);{const m=air();gl.uniform3fv(u.up,m.up);gl.uniform3fv(u.toSun,m.sun);gl.uniform3fv(u.away,m.away);gl.uniform3fv(u.fog0,m.fog[0].map(v=>v/255));gl.uniform3fv(u.fog1,m.fog[1].map(v=>v/255))}gl.uniform2f(u.sunx,(W/2+q.x)*w/W,q.f*w/W)}}
     stats.drawn=stats.triangles=stats.calls=0;
     gl.useProgram(only.p);gl.colorMask(false,false,false,false);gl.bindVertexArray(wallV);stretch(first,0,DRAW-1,(a,b)=>gl.drawArrays(gl.TRIANGLES,per[a],per[b]-per[a]));gl.colorMask(true,true,true,true);
     gl.useProgram(main3.p);
@@ -1976,7 +2092,7 @@ function shadows(view,frac,top){
     mg.fill(far);mg.beginPath();for(const o of close)lay1(mg,o,sx,sz,o.z>7000?2:1);mg.fill();
     sg.drawImage(maskC,0,0,w,h,0,0,w,h);
   }
-  shadeW=w;shadeH=h;c.globalAlpha=.56;c.drawImage(sumC,0,0,w,h,0,top,w/k,h/k);c.globalAlpha=1;
+  shadeW=w;shadeH=h;c.globalAlpha=air().shade;c.drawImage(sumC,0,0,w,h,0,top,w/k,h/k);c.globalAlpha=1;
 }
 function shadeOn(x,z){ // how much of the sun is blocked where a car stands, 0..1
   const[sx,sz]=slope(0,0);let t=0;
@@ -2217,7 +2333,7 @@ function boot(d){
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get level(){return level},get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet().filter(Boolean).length}},get safe(){return safe},get turns(){return turns},garage:()=>garage,get field(){return field&&field.stats},get segs(){return segs},get LEN(){return LEN},hud,step,pilot,choose,crowdSound,shift,revs,engineSound,marks,start,draw,MAX}; // for automated checks
+window.racing={get level(){return level},get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet().filter(Boolean).length}},get safe(){return safe},get turns(){return turns},garage:()=>garage,openStorm,get field(){return field&&field.stats},get segs(){return segs},get LEN(){return LEN},hud,step,pilot,choose,crowdSound,shift,revs,engineSound,marks,start,draw,MAX}; // for automated checks
 }
 </script>
 </body>
