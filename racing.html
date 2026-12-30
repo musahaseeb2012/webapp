@@ -3,8 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Corniche Rush</title>
-<meta name="claude:search" content="Corniche Rush is an arcade car racing game played in the browser. The player drives a red sports car against eleven rivals over three laps of a sunny Mediterranean coast road, using slipstreams and nitro to overtake. Pseudo-3D road with hills, bends, sea, villas and cypress trees, in the style of classic OutRun arcade racers. Works with keyboard or touch.">
-<meta name="claude:search" content="Corniche Rush is an arcade car racing game played in the browser. The player drives a red sports car against eleven rivals over three laps of a sunny Mediterranean coast road, using slipstreams and nitro to overtake. Pseudo-3D road with hills, bends, sea, villas and cypress trees, in the style of classic OutRun arcade racers. Works with keyboard or touch.">
+<meta name="claude:search" content="Corniche Rush is an arcade car racing game played in the browser, in the style of classic OutRun racers. The player drives a green sports coupe against eleven rivals along a sunny Mediterranean coast road, or an endurance prototype round a floodlit Grand Prix circuit under a night storm. Three laps with twelve gears, slipstreams and nitro. Works with keyboard or touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Racing+Sans+One&family=Saira+Semi+Condensed:wght@500;700&display=swap">
 <style>
@@ -538,7 +537,8 @@ function car(g,col,turn,brake){
 }
 const COL=['#e63422','#f5b82e','#1c6fd0','#fdfdfd','#16a085','#f27c93','#2d3e50','#ff8a1f','#8ed0e8','#7a9a3a','#8c2f39','#c9ccd1'];
 const NAMES=['You','Marchetti','Okafor','Lindqvist','Duval','Tanaka','Reyes','Novak','Adeyemi','Costa','Fischer','Moreau'];
-const carArt=COL.map((col,i)=>[-1,0,1].map(t=>make(360,230,g=>{car(g,col,t,0);age(g,360,230,30+i);dim(g,CARAO[t*4+4],360,230)})));
+const MINE='#2f5546'; // the paint of the player's car on the coast road, for the flat picture shown until the model is ready
+const carArt=COL.map((col,i)=>[-1,0,1].map(t=>make(360,230,g=>{car(g,i?col:MINE,t,0);age(g,360,230,30+i);dim(g,CARAO[t*4+4],360,230)})));
 // The same for the Grand Prix track's prototypes: low and wide, humped over the wheels, with a fin and a big wing.
 function proto(g,col,turn,brake){
   const t=turn*16,dk=shade(col,-.34),dd=shade(col,-.58),lt=shade(col,.36),red=brake?'#ff3a24':'#c4201a';
@@ -773,15 +773,35 @@ function paintMaps(){
 const COAT=.32; // how mirror-like the clear coat is seen straight on; real lacquer is .04, this is showroom polish
 const phone=matchMedia('(pointer:coarse)').matches;
 let garage=null, live=true, coarse=false; // the renderer once ready; live: draw the player's car in 3D each frame; coarse: fewer rival angles
+/* ---------- The coast road's car ----------
+   The owner's own 3D model, kept in racing-car.js so this file stays readable. It is fetched while the menu is already up.
+   If it cannot be loaded, the coupe built above is used instead. */
+let scan=null;
+async function fetchCar(){
+  await new Promise((ok,no)=>{const s=document.createElement('script');s.src='racing-car.js';s.onload=ok;s.onerror=no;document.head.append(s);setTimeout(no,25000)});
+  const C=window.COUPE,bin=t=>Uint8Array.from(atob(t),q=>q.charCodeAt(0));
+  const raw=new Uint8Array(await new Response(new Blob([bin(C.mesh)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const maps=await Promise.all(C.maps.map(m=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src='data:image/jpeg;base64,'+m})));
+  let o=0;const take=n=>{const a=new Uint16Array(n);let v=0;for(let i=0;i<n;i++){v=v+(raw[o+i]|raw[o+n+i]<<8)-32768&65535;a[i]=v}o+=n*2;return a}; // stored as differences, low bytes first
+  const n=C.n,p=[take(n),take(n),take(n)],q=[take(n),take(n)],nx=raw.subarray(o,o+n),ny=raw.subarray(o+n,o+n*2);o+=n*2;
+  const idx=Uint32Array.from(take(C.idx)),data=new Float32Array(n*6),uv=new Float32Array(n*2);
+  for(let i=0;i<n;i++){for(let k=0;k<3;k++)data[i*6+k]=C.lo[k]+(C.hi[k]-C.lo[k])*p[k][i]/65535;
+    let x=nx[i]/127.5-1,y=ny[i]/127.5-1;const z=1-Math.abs(x)-Math.abs(y);if(z<0)[x,y]=[(1-Math.abs(y))*(x<0?-1:1),(1-Math.abs(x))*(y<0?-1:1)]; // the normal, folded into two bytes
+    const l=Math.hypot(x,y,z)||1;data[i*6+3]=x/l;data[i*6+4]=y/l;data[i*6+5]=z/l;uv[i*2]=q[0][i]/65535;uv[i*2+1]=q[1][i]/65535}
+  let s=0;const parts=C.groups.map((n,i)=>{const r={node:i?i-1:'body',mat:i?M.rubber:M.paint,name:i?'wheel':'body',s:s*4,n,cut:false};s+=n;return r});
+  delete window.COUPE;
+  Object.assign(MODELS[0],{front:3.207,wr:.357,track:.75,box:[-.25,4.28,1.31],lamps:[-.7,-.5,.5,.7].map(x=>[x,.765,-.08]),pipes:[-.065,.065].map(x=>[x,.25,-.2])});
+  scan={data,idx,parts,tri:idx.length/3,uv,maps};
+}
 function openGarage(){
   const CW=640,CH=420,cv=document.createElement('canvas');cv.width=CW;cv.height=CH;
   const gl=cv.getContext('webgl',{alpha:true,antialias:true,depth:true,preserveDrawingBuffer:false});if(!gl||!gl.getExtension('OES_element_index_uint'))return null;
-  const cars=[0,1].map(buildCar),TILT=9.5*Math.PI/180,D=9,from=cars[0].idx.length;
+  const cars=[scan||buildCar(0),buildCar(1)],TILT=9.5*Math.PI/180,D=9,from=cars[0].idx.length;
   cars[1].idx.forEach((v,i,a)=>{a[i]=v+cars[0].data.length/6});for(const p of cars[1].parts)p.s+=from*4;
   // up is -1 for the car's image below the road
-  const VS=`attribute vec3 a,b;uniform mat3 R;uniform vec3 T,view;uniform float up;uniform vec4 fit;varying vec3 P,N,O,B;varying float w;
-void main(){O=a;B=b;vec3 p=R*a+T-vec3(0.,0.,${AXLE[0]});vec3 n=R*b;float s=sin(view.x),c=cos(view.x);
-  P=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);N=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
+  const VS=`attribute vec3 a,b;attribute vec2 c;varying vec2 at2;uniform mat3 R;uniform vec3 T,view;uniform float up;uniform vec4 fit;varying vec3 P,N,O,B;varying float w;
+void main(){O=a;B=b;at2=c;vec3 p=R*a+T-vec3(0.,0.,${AXLE[0]});vec3 n=R*b;float s=sin(view.x),k=cos(view.x);
+  P=vec3(p.x*k+p.z*s,p.y,p.z*k-p.x*s);N=vec3(n.x*k+n.z*s,n.y,n.z*k-n.x*s);
   float y=P.y*up*view.z+P.z*view.y,z=P.z*view.z-P.y*up*view.y;w=${D}.+z;
   gl_Position=vec4(P.x*fit.x+fit.z*w,y*fit.y+fit.w*w,(w*20.8-153.6)/11.2,w);}`;
   const CUT=`if(cut>.5&&abs(O.x)>.54&&min(length(O.zy-vec2(${AXLE[0]},wheel.y)),length(O.zy-wheel))<wheel.y*1.2)discard;`; // open wheel arches
@@ -793,9 +813,12 @@ uniform float cut,brake,px;uniform vec2 wheel;uniform int m;uniform vec3 tint,tr
 float at(vec2 q){vec4 t=texture2D(depth,q);return t.a<.5?99.:5.+10.*(t.r*255.+t.g)/255.;}
 float hash(vec2 p){return fract(52.98*fract(dot(p,vec2(.0671,.00584))));}
 // SSAO from the car's own depth: how much nearby surface stands in front of this point
-float ao(){float o=0.,k=hash(gl_FragCoord.xy)*6.28;
-  for(int i=0;i<11;i++){float f=float(i),r=sqrt((f+.5)/11.),t=f*2.4+k;vec2 q=gl_FragCoord.xy+vec2(cos(t),sin(t))*r*px*.17;
-    float d=w-at(q/vec2(${CW}.,${CH}.));o+=smoothstep(.012,.12,d)*(1.-smoothstep(.45,1.3,d));}
+float ao(){float o=0.,k=hash(gl_FragCoord.xy)*6.28;vec2 lean=vec2(0.);
+#if defined(SCAN)&&defined(GL_OES_standard_derivatives)
+  lean=clamp(vec2(dFdx(w),dFdy(w)),-.03,.03); // a sloping panel does not shade itself
+#endif
+  for(int i=0;i<11;i++){float f=float(i),r=sqrt((f+.5)/11.),t=f*2.4+k;vec2 h=vec2(cos(t),sin(t))*r*px*.17,q=gl_FragCoord.xy+h;
+    float d=w+dot(lean,h)-at(q/vec2(${CW}.,${CH}.));o+=smoothstep(.012,.12,d)*(1.-smoothstep(.45,1.3,d));}
   float low=1.-smoothstep(.0,.42,P.y); // the road blocks light from below
   return clamp(1.-o/11.*1.15,.12,1.)*(1.-.45*low);}
 // What a reflected ray sees. Up: the evening sky, its hills and the sun. Down: the road it would land on, markings and all.
@@ -868,7 +891,33 @@ vec3 physical(vec3 V,vec3 smoothN,float A){
   see*=1.+.5*smoothstep(.3,1.2,dot(see,vec3(.34))); // the sky is brighter than a screen can say
   return under*(1.-Fc)+see*min(Fc*6.5,.75)*mix(.35,1.,A)+sun*coat*fres(vec3(.04),vh).x*cl*ggx(max(dot(cn,H),0.),cl,cv,.12)*A*3.+add;}
 #endif
+#ifdef SCAN
+// A scanned model: one skin for everything, so what each spot is made of is read from the maps
+uniform sampler2D colourMap,normalMap,roughMap;varying vec2 at2;
+vec3 mirror(vec3 r){ // the horizon is softened, as the model's panels are not perfectly smooth
+  if(r.y>.12||r.y<-.16)return env(P,r);
+  vec3 a=env(P,normalize(vec3(r.x,max(r.y,.06),r.z))),b=env(P,normalize(vec3(r.x,min(r.y,-.06),r.z)));return mix(b,a,smoothstep(-.16,.12,r.y));}
+vec3 scanned(vec3 V,vec3 n,float A){
+  vec3 base=texture2D(colourMap,at2).rgb,maps=texture2D(roughMap,at2).rgb,smoothN=n;
+#ifdef GL_OES_standard_derivatives
+  vec3 t=texture2D(normalMap,at2).xyz*2.-1.,p1=dFdx(P),p2=dFdy(P);vec2 u1=dFdx(at2),u2=dFdy(at2);vec3 a=cross(p2,n),b=cross(n,p1),X=a*u1.x+b*u2.x,Y=a*u1.y+b*u2.y;
+  float l=max(dot(X,X),dot(Y,Y));if(l>0.)n=normalize(n*t.z+(X*t.x-Y*t.y)*inversesqrt(l)*sign(dot(cross(p1,p2),n)));
+#endif
+  float paint=m==0?maps.r:0.,lum=dot(base,vec3(.3,.6,.1)),red=smoothstep(.12,.3,base.r-max(base.g,base.b)*1.25)*step(O.z,.5)*step(.45,O.y)*(m==0?1.:0.);
+  if(tint.r>=0.)base=mix(base,tint*clamp(lum/.235,.25,1.25),paint); // rivals wear their own colours
+  else base=mix(base,max(mix(vec3(lum),base,1.35),0.)*vec3(.78,.92,.7),paint); // deep green, held against the blue of the sky
+  float dull=(1.-paint)*(1.-smoothstep(.1,.3,lum)),rough=mix(maps.g,.75,dull),gloss=(1.-rough)*(1.-rough),metal=maps.b*(1.-paint)*smoothstep(.25,.5,lum);
+  vec3 q=normalize(n+vec3(O.x*.22,(O.y-.41)*1.15,0.)*smoothstep(.75,.98,-n.z)*paint),H=normalize(L+V);
+  float nl=max(dot(n,L),0.),nv=max(dot(q,V),0.),nh=max(dot(q,H),0.),F=mix(.05,.35,metal)+(1.-mix(.05,.35,metal))*pow(1.-nv,5.);
+  vec3 amb=mix(vec3(.3,.27,.27),vec3(.74,.78,.82),n.y*.5+.5)+vec3(.2,.19,.18)*max(-n.z,0.),sun=vec3(1.25,.92,.58);
+  float coat=mix(F*gloss,${fl2(COAT)}+${fl2(1-COAT)}*pow(1.-nv,5.),paint);
+  vec3 c=base*(amb*A+sun*nl*mix(.5,1.,A))*1.15*(1.-coat*.6)+mirror(reflect(-V,q))*coat*(tint.r<0.?mix(vec3(1.),vec3(.8,.84,.74),paint):vec3(1.))*mix(.4,1.,A)+sun*(pow(nh,mix(40.,700.,gloss))*2.2+pow(nh,45.)*.25)*gloss*A;
+  return c+vec3(1.,.1,.05)*red*(.22+brake*1.3);}
+#endif
 void main(){${CUT}
+#ifdef SCAN
+  {vec3 V=normalize(eye-P),n=normalize(N);if(dot(n,V)<0.)n=-n;gl_FragColor=vec4(min(scanned(V,n,ao()),1.),1.);return;}
+#endif
 #ifdef MAPPED
   if(m!=1){vec3 V=normalize(eye-P),n=normalize(N);if(dot(n,V)<0.)n=-n;gl_FragColor=vec4(min(physical(V,n,ao()),1.),1.);return;}
 #endif
@@ -907,9 +956,9 @@ void main(){${CUT}
   if(m==1)alpha=clamp(alpha+F,0.,.95);
   gl_FragColor=vec4(min(c,1.)*alpha,alpha);}`;
   const prog=(fs)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(p,o)}
-    gl.bindAttribLocation(p,0,'a');gl.bindAttribLocation(p,1,'b');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return null;
+    gl.bindAttribLocation(p,0,'a');gl.bindAttribLocation(p,1,'b');gl.bindAttribLocation(p,2,'c');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return null;
     const u={};for(const k of['R','T','view','fit','cut','brake','px','m','tint','trim','wheel','L','eye','depth','place','verge','up','colourMap','normalMap','roughMap','track'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
-  const deep=prog(FD),lit=prog(FS),mapped=prog('#define MAPPED\n'+FS)||lit; // mapped: the prototype's physical materialif(!deep||!lit)return null;
+  gl.getExtension('OES_standard_derivatives');const deep=prog(FD),lit=prog(FS),worn=scan&&prog('#extension GL_OES_standard_derivatives : enable\n#define SCAN\n'+FS),mapped=prog('#define MAPPED\n'+FS)||lit; // mapped: the prototype's physical materialif(!deep||!lit)return null;
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,(cars[0].data.length+cars[1].data.length)*4,gl.STATIC_DRAW);gl.bufferSubData(gl.ARRAY_BUFFER,0,cars[0].data);gl.bufferSubData(gl.ARRAY_BUFFER,cars[0].data.length*4,cars[1].data);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,(from+cars[1].idx.length)*4,gl.STATIC_DRAW);cars.forEach((q,i)=>gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,i*from*4,q.idx));
   for(const i of[0,1]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12)}
@@ -958,6 +1007,15 @@ c=mix(c,fog,1.-exp(-max(0.,length(p)-8.)*.011));gl_FragColor=vec4(sqrt(c/4.),1.)
       gl.bindBuffer(gl.ARRAY_BUFFER,carB);for(const i of[0,1])gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12);
     };
   }
+  // The scanned car's own maps take the place of the prototype's while it is drawn
+  let wear=()=>{};
+  if(worn){const uvB=gl.createBuffer(),bodyB=gl.getParameter(gl.ARRAY_BUFFER_BINDING),old=[1,2,3].map(i=>{gl.activeTexture(gl.TEXTURE0+i);return gl.getParameter(gl.TEXTURE_BINDING_2D)}),an=gl.getExtension('EXT_texture_filter_anisotropic');
+    gl.bindBuffer(gl.ARRAY_BUFFER,uvB);gl.bufferData(gl.ARRAY_BUFFER,scan.uv,gl.STATIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,bodyB);
+    const own=scan.maps.map((img,i)=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE1+i);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,4);return t});
+    wear=on=>{(on?own:old).forEach((t,i)=>{gl.activeTexture(gl.TEXTURE1+i);gl.bindTexture(gl.TEXTURE_2D,t)});gl.activeTexture(gl.TEXTURE0);
+      if(on){gl.bindBuffer(gl.ARRAY_BUFFER,uvB);gl.vertexAttribPointer(2,2,gl.FLOAT,false,8,0);gl.enableVertexAttribArray(2);gl.bindBuffer(gl.ARRAY_BUFFER,bodyB)}else gl.disableVertexAttribArray(2)};
+    wear(false);scan.maps=scan.uv=null}
   const rx=a=>{const c=Math.cos(a),s=Math.sin(a);return[1,0,0,0,c,s,0,-s,c]},ry=a=>{const c=Math.cos(a),s=Math.sin(a);return[c,0,-s,0,1,0,s,0,c]},rz=a=>{const c=Math.cos(a),s=Math.sin(a);return[c,s,0,-s,c,0,0,0,1]};
   const mul=(a,b)=>{const o=[];for(let j=0;j<3;j++)for(let i=0;i<3;i++)o.push(a[i]*b[j*3]+a[i+3]*b[j*3+1]+a[i+6]*b[j*3+2]);return o};
   const sT=Math.sin(TILT),cT=Math.cos(TILT);
@@ -967,8 +1025,10 @@ c=mix(c,fog,1.-exp(-max(0.,length(p)-8.)*.011));gl_FragColor=vec4(sqrt(c/4.),1.)
     if(gl.isContextLost())return null;
     const body=mul(rz(roll),rx(dive)),nodes=[];
     for(const[a,z]of[AXLE[0],Q.front].entries())for(const s of[-1,1])nodes.push([mul(ry((a?steer:0)+(s<0?Math.PI:0)),rx(s<0?-spin:spin)),[s*Q.track,Q.wr,z],mul(ry((a?steer:0)+(s<0?Math.PI:0)),rx(0))]);
-    const Lw=keyLight();
-    for(const[g,f]of[[deep,fb],[kind?mapped:lit,null]]){
+    const Lw=keyLight(),skinned=!kind&&worn,wheel=i=>{ // a wheel cut from the model turns about its own axle
+      const f=i>1,M=mul(ry(f?steer*.6:0),rx(spin)),q=[(i%2?1:-1)*Q.track,Q.wr,f?Q.front:AXLE[0]];return[M,q.map((v,k)=>v-(M[k]*q[0]+M[k+3]*q[1]+M[k+6]*q[2]))]};
+    if(skinned){wear(true);gl.enable(gl.CULL_FACE);gl.frontFace(up>0?gl.CCW:gl.CW)} // a closed shell: its inside never shows
+    for(const[g,f]of[[deep,fb],[kind?mapped:skinned||lit,null]]){
       gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.viewport(0,0,CW,CH);gl.clearColor(0,0,0,0);gl.disable(gl.BLEND);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(g.p);
       const u=g.u;gl.uniform3f(u.view,yaw,sT,cT);gl.uniform1f(u.up,up);gl.uniform2f(u.wheel,Q.front,Q.wr);gl.uniform4f(u.fit,k*D*2/CW,k*D*2/CH,cx*2/CW-1,1-by*2/CH);
       if(g!==deep){['colourMap','normalMap','roughMap','track'].forEach((k,i)=>u[k]&&gl.uniform1i(u[k],i+1));gl.uniform1f(u.brake,brake);gl.uniform1f(u.px,k);gl.uniform3fv(u.tint,tint);gl.uniform3fv(u.trim,pale?[.1,.2,.32]:[.96,.93,.85]);gl.uniform3fv(u.L,Lw);gl.uniform3f(u.eye,0,up*sT*D,-cT*D);gl.uniform1i(u.depth,0);gl.uniform2fv(u.place,place);gl.uniform3fv(u.verge,verge)}
@@ -976,9 +1036,11 @@ c=mix(c,fog,1.-exp(-max(0.,length(p)-8.)*.011));gl_FragColor=vec4(sqrt(c/4.),1.)
         if(p.mat===M.glass){if(g===deep)continue;gl.enable(gl.BLEND);gl.depthMask(false)}
         gl.uniform1f(u.cut,p.cut?1:0);if(g!==deep)gl.uniform1i(u.m,p.mat);
         if(p.node==='body'){gl.uniformMatrix3fv(u.R,false,body);gl.uniform3f(u.T,0,lift,0);gl.drawElements(gl.TRIANGLES,p.n,gl.UNSIGNED_INT,p.s)}
+        else if(typeof p.node==='number'){const[M,t]=wheel(p.node);gl.uniformMatrix3fv(u.R,false,M);gl.uniform3fv(u.T,t);gl.drawElements(gl.TRIANGLES,p.n,gl.UNSIGNED_INT,p.s)}
         else for(const[R,T,h]of nodes){gl.uniformMatrix3fv(u.R,false,p.node==='hub'?h:R);gl.uniform3fv(u.T,T);gl.drawElements(gl.TRIANGLES,p.n,gl.UNSIGNED_INT,p.s)}
       }
     }
+    if(skinned){wear(false);gl.disable(gl.CULL_FACE)}
     return cv;
   };
   // Where a point on the car lands, in the units render() was given
@@ -986,16 +1048,17 @@ c=mix(c,fog,1.-exp(-max(0.,length(p)-8.)*.011));gl_FragColor=vec4(sqrt(c/4.),1.)
   // Time it once. If a live car would eat the frame, the player's car uses stills like the rivals do.
   const px=new Uint8Array(4),shot=()=>{render({kind:0,tint:[1,0,0],k:288,cx:320,by:387});gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px)};
   shot();const t0=performance.now();shot();shot();const ms=(performance.now()-t0)/2;if(ms>14){live=false;coarse=true}
-  return{ms,sT,render,film:(...a)=>film(...a),gl,spot,get tri(){return cars[course].tri},get parts(){return cars[course].parts.length},CW,CH};
+  return{ms,sT,scanned:!!worn,render,film:(...a)=>film(...a),gl,spot,get tri(){return cars[course].tri},get parts(){return cars[course].parts.length},CW,CH};
 }
 const rgb=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)/255,(n>>8&255)/255,(n&255)/255]};
 // Rivals: the same model photographed from nine angles in each colour
 const YAWS=9,YAW=.145,fleets=[[],[]],fleet=()=>fleets[course];
+const paintOf=(id,kind)=>!id&&!kind?garage.scanned?[-1,-1,-1]:rgb(MINE):rgb(COL[id]); // on the coast road the player's car keeps the paint it came with
 function photograph(id,i,kind,up=1){ // up=-1: its mirror image, at half size
   if(kind)garage.film(60*SEG,id%2?.4:-.4); // rivals keep the reflection of the pit straight
   const k=up>0?104:52,by=up>0?300:140,yaw=(i-(YAWS-1)/2)*YAW,cx=320;
   let lo=1e9,hi=-1e9,top=1e9,end=by+12;for(const x of[-1.02,1.02])for(const z of MODELS[kind].box.slice(0,2))for(const y of[0,MODELS[kind].box[2]]){const[a,b]=garage.spot(x,y,z,yaw,k,cx,by,up);lo=Math.min(lo,a);hi=Math.max(hi,a);top=Math.min(top,b);end=Math.max(end,b)}
-  lo=Math.floor(lo-4);top=Math.floor(top-4);const w=Math.ceil(hi+4)-lo,h=Math.ceil(end+4)-top,src=garage.render({kind,up,yaw,tint:rgb(COL[id]),k,cx,by,spin:id});
+  lo=Math.floor(lo-4);top=Math.floor(top-4);const w=Math.ceil(hi+4)-lo,h=Math.ceil(end+4)-top,src=garage.render({kind,up,yaw,tint:paintOf(id,kind),k,cx,by,spin:id});
   return src&&{img:make(w,h,g=>{g.drawImage(src,lo,top,w,h,0,0,w,h);age(g,w,h,30+id,.7,.2)}),w:w/k,off:(w/2+lo-cx)/k,foot:(top+h-by)/k};
 }
 function album(id,kind,done){ // one angle at a time, so the game keeps running meanwhile
@@ -1593,10 +1656,10 @@ function hero3d(p,pct,dt){
   pose.roll+=(p.turn*pct*.05-pose.roll)*step;pose.dive+=(-acc*.03-pose.dive)*step;pose.stop+=((p.brake?1:0)-pose.stop)*Math.min(1,dt*18);pose.spin=mod(pose.spin+p.v*dt/(MODELS[course].wr*270),Math.PI*2);
   const spot=(x,y,z)=>garage.spot(x,y,z,yaw,PXU,180,218);
   if(live&&course)garage.film(p.d,p.x,S.cars); // the live reflection, every frame
-  if(live){const src=garage.render({yaw,roll:pose.roll,dive:pose.dive,lift:calm?0:Math.sin(p.d*.011)*.006*pct,steer:p.turn*.32,spin:pose.spin,brake:pose.stop,tint:rgb(COL[0]),place:[p.x*ROAD/270,mod(p.d,SEG*8)/270],verge:rgb(GROUND[at(p.d).zone][0]),k:PXU*q,cx:180*q,by:218*q});
+  if(live){const src=garage.render({yaw,roll:pose.roll,dive:pose.dive,lift:calm?0:Math.sin(p.d*.011)*.006*pct,steer:p.turn*.32,spin:pose.spin,brake:pose.stop,tint:paintOf(0,course),place:[p.x*ROAD/270,mod(p.d,SEG*8)/270],verge:rgb(GROUND[at(p.d).zone][0]),k:PXU*q,cx:180*q,by:218*q});
     if(!src)return false;hg.drawImage(src,0,0,360,garage.CH/q)}
   else{const set=fleet()[0];if(!set)return false;const i=clamp(Math.round(yaw/YAW),-1,1)+(YAWS-1)/2,f=set[i],w=f.w*PXU,h=w*f.img.height/f.img.width;hg.drawImage(f.img,180+f.off*PXU-w/2,218+f.foot*PXU-h,w,h)}
-  if(live&&road){const m=.5*q,src=garage.render({up:-1,yaw,roll:pose.roll,dive:pose.dive,steer:p.turn*.32,spin:pose.spin,brake:pose.stop,tint:rgb(COL[0]),place:[p.x*ROAD/270,mod(p.d,SEG*8)/270],verge:rgb(GROUND[at(p.d).zone][0]),k:PXU*m,cx:180*m,by:70*m});
+  if(live&&road){const m=.5*q,src=garage.render({up:-1,yaw,roll:pose.roll,dive:pose.dive,steer:p.turn*.32,spin:pose.spin,brake:pose.stop,tint:paintOf(0,course),place:[p.x*ROAD/270,mod(p.d,SEG*8)/270],verge:rgb(GROUND[at(p.d).zone][0]),k:PXU*m,cx:180*m,by:70*m});
     if(src){hm.globalCompositeOperation='copy';hm.drawImage(src,0,0,360*m,290*m,0,0,360,290);hmReady=true}}
   age(hg,360,300,30,.7,.16); // a light touch, or it dulls the clear coat
   const burn=course?.62+.38*pose.stop:pose.stop;if(burn>.05)for(const q of MODELS[course].lamps){const[X,Y]=spot(...q),g=hg.createRadialGradient(X,Y,2,X,Y,30);g.addColorStop(0,`rgba(255,${course?50:90},${course?24:40},${burn*.75})`);g.addColorStop(1,'rgba(255,40,20,0)');hg.fillStyle=g;hg.fillRect(X-30,Y-30,60,60)}
@@ -1754,7 +1817,7 @@ function hero(dt){
   c.save();c.translate(W/2,y+bob);c.rotate(p.turn*pct*.025);c.scale(k,k);c.translate(-180,-222);
   hg.setTransform(2,0,0,2,0,0);hg.clearRect(0,0,360,300);
   jets=course?[[164,140],[196,140]]:[[98,200],[262,200]];
-  if(!hero3d(p,pct,dt)){(course?proto:car)(hg,COL[0],p.turn*pct,p.brake);age(hg,360,300,30);if(!course)dim(hg,CARAO[Math.round(clamp(p.turn*pct,-1,1)*4)+4],360,230)}
+  if(!hero3d(p,pct,dt)){(course?proto:car)(hg,course?COL[0]:MINE,p.turn*pct,p.brake);age(hg,360,300,30);if(!course)dim(hg,CARAO[Math.round(clamp(p.turn*pct,-1,1)*4)+4],360,230)}
   const sh=easeShade(p,PZ,dt);hg.globalCompositeOperation='source-atop';hg.globalAlpha=sh;hg.fillStyle=COOL;hg.fillRect(0,0,360,300);hg.globalAlpha=1;hg.globalCompositeOperation='source-over';
   c.drawImage(underCar,-50,185,460,48);c.drawImage(heroC,0,0,360,300);jetAt=c.getTransform();c.restore();
   for(let i=dust.length;i--;){const d=dust[i];d.x+=d.vx*dt;d.y+=d.vy*dt;d.r+=w*.3*dt;d.a-=dt*1.3;if(d.a<=0){dust.splice(i,1);continue}c.globalAlpha=Math.min(1,d.a);c.drawImage(PUFF[d.c][d.n],d.x-d.r,d.y-d.r,d.r*2,d.r*2);c.globalAlpha=1}
@@ -2214,7 +2277,9 @@ $('dials').innerHTML=dial('tach',RPMS,1,v=>v,SHIFT*REDLINE/1000,'<text class="un
   +dial('speedo',320,40,v=>v,0,'<text class="unit" x="100" y="78">km/h</text><text class="big" id="kmh" x="100" y="183">0</text>');
 const point=(id,part)=>$(id).style.transform=`rotate(${(-135+270*clamp(part,0,1)).toFixed(1)}deg)`;
 const dots=[...$('strip').children],put1=(id,v)=>{const e=$(id);if(e.textContent!==v)e.textContent=v};
+let mineC='';
 function hud(dt){
+  const hue=course?COL[0]:MINE;if(mineC!==hue)$('strip').lastElementChild.style.background=mineC=hue; // the player's dot wears the car's paint
   const p=S.p;put1('pos',String(S.place));put1('lap',`Lap ${clamp(Math.floor(p.d/LEN)+1,1,LAPS)} of ${LAPS}`);
   put1('time',fmt(p.fin||S.t));put1('best',S.laps.length?'Best lap '+fmt(Math.min(...S.laps)):'');
   put1('kmh',String(Math.round(p.v/MAX*260)));$('tank').firstChild.style.transform=`scaleX(${p.nitro})`;
@@ -2348,7 +2413,8 @@ function begin(d){
   if(d?.S?.mode==='race'&&!d.S.over){S=d.S;pick(S.track||0);show();draw(0);hud(0);pause(true)}else menu();
   requestAnimationFrame(frame);
   // Built a piece at a time after the first picture is up
-  const jobs=[...[0,1,2,3,4,5].map(i=>()=>{flames[i]=flame(i)}),()=>{skin=paintMaps()},()=>{garage=openGarage()}],made=[];
+  const carHere=fetchCar().catch(()=>{});
+  const jobs=[...[0,1,2,3,4,5].map(i=>()=>{flames[i]=flame(i)}),()=>{skin=paintMaps()},next=>{carHere.then(next);return true},()=>{garage=openGarage()}],made=[];
   for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
   jobs.push(()=>{road=asphalt()},()=>{if(!phone)smear=openSmear()}); // motion blur is the dearest step, and a small screen hardly shows it
   jobs.push(()=>{field=openField()},()=>stock(course));
