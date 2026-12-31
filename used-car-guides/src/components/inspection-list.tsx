@@ -5,7 +5,7 @@ export function InspectionList({ items }: { items: string[] }) {
       {items.map((item) => (
         <li key={item} className="border-b border-line">
           <label className="flex gap-4 py-4 has-checked:text-muted">
-            <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-lamp" />
+            <input type="checkbox" className="tick mt-0.5 size-5 shrink-0 accent-lamp" />
             <span>{item}</span>
           </label>
         </li>

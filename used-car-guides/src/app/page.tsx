@@ -7,6 +7,8 @@ import { EstimateNote } from "@/components/estimate-note";
 import { JsonLd } from "@/components/json-ld";
 import { ScoreMeter } from "@/components/score-meter";
 import { getCars, getDiyGuides, getMakes } from "@/lib/content";
+import { LAST_YEAR, soldIn } from "@/lib/model-row";
+import { getBrands } from "@/lib/models";
 import { annualTotal } from "@/lib/costs";
 import { budgetOptions } from "@/lib/filters";
 import { bodyLabel, date, money, moneyRange, yearRange } from "@/lib/format";
@@ -23,6 +25,8 @@ export default function Home() {
   const cars = getCars();
   const diy = getDiyGuides();
   const makes = getMakes();
+  const brands = getBrands();
+  const models = brands.flatMap((b) => b.models);
   const featured = cars.filter((c) => c.featured).sort((a, b) => a.order - b.order);
   const [cover = cars[0], lead, ...others] = featured;
   const latest = [
@@ -38,7 +42,7 @@ export default function Home() {
 
       <section aria-labelledby="cover-title" className="relative overflow-hidden bg-panel">
         <div className="relative aspect-video md:absolute md:inset-0 md:aspect-auto">
-          <CarImage car={cover} sizes="100vw" priority decorative className="object-[50%_20%]" />
+          <CarImage car={cover} sizes="100vw" priority decorative arrive className="object-[50%_20%]" />
         </div>
         <div className="wrap relative flex flex-col pt-7 pb-9 md:h-[min(47vw,44rem)] md:min-h-[32rem] md:justify-between md:pt-12 md:pb-10">
           <h1 id="cover-title" className="display max-w-5xl">The used car you&rsquo;ll still like in year three</h1>
@@ -136,6 +140,22 @@ export default function Home() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section aria-labelledby="models" className="wrap pt-20 md:pt-28">
+        <div className="rounded-md bg-panel p-6 md:p-10">
+          <h2 id="models" className="heading">Every model up to {LAST_YEAR}</h2>
+          <p className="mt-3 max-w-2xl text-lg text-muted">
+            {models.length} models from {brands.length} brands, with the years each was sold. {models.filter((m) => soldIn(m, LAST_YEAR)).length} are offered for {LAST_YEAR}.
+          </p>
+          <ul className="mt-6 flex flex-wrap gap-x-6">
+            {brands.map((b) => <li key={b.slug}><Link href={`/models/${b.slug}`} className="inline-block py-1.5 hover:text-lamp">{b.name}</Link></li>)}
+          </ul>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link href={`/models?year=${LAST_YEAR}`} className="button">See {LAST_YEAR} models</Link>
+            <Link href="/models" className="button button-quiet">Browse all years</Link>
+          </div>
+        </div>
       </section>
 
       <AdSlot id="home-middle" />

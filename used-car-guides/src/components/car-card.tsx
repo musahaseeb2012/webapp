@@ -5,8 +5,8 @@ import { CarImage } from "./car-image";
 
 export function CarCard({ car, headingLevel: Heading = "h3" }: { car: CarSummary; headingLevel?: "h2" | "h3" }) {
   return (
-    <article className="group relative">
-      <div className="relative aspect-video overflow-hidden rounded-md bg-panel">
+    <article className="park group relative">
+      <div className="headlamps relative aspect-video overflow-hidden rounded-md bg-panel">
         <CarImage car={car} sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw" decorative />
       </div>
       <Heading className="mt-4 text-xl">

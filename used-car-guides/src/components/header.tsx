@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { navigation } from "@/lib/site";
 import { Logo } from "./logo";
+import { ScrollCar } from "./scroll-car";
 
 export function Header() {
   const pathname = usePathname();
@@ -78,6 +79,7 @@ export function Header() {
           ))}
         </ul>
       </nav>
+      <ScrollCar />
     </header>
   );
 }

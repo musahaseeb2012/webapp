@@ -39,7 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <Header />
-        <main id="main" className="flex-1">{children}</main>
+        <main id="main" className="flex-1 overflow-x-clip">{children}</main>
         <Footer />
       </body>
     </html>

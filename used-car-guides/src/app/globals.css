@@ -134,6 +134,58 @@
   & h3 { font-family: var(--font-sans); font-size: 1.25rem; margin-top: 1.8em; }
 }
 
+/* Motion. Everything here is switched off for people who ask for less movement. */
+.scroll-road { display: none; }
+.race-track { position: relative; height: clamp(2.75rem, 7vw, 4.5rem); border-bottom: 2px dashed var(--color-line); container-type: inline-size; }
+.race-track::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 10px; background: repeating-conic-gradient(var(--color-ink) 0 25%, transparent 0 50%) 0 0 / 10px 10px; opacity: 0.55; }
+.race-lane + .race-lane { margin-top: 0.875rem; }
+.race-car { position: absolute; left: 0; bottom: -1px; height: 88%; aspect-ratio: 1160 / 396; }
+.race-car img { position: absolute; inset: 0; width: 100%; height: 100%; scale: -1 1; }
+.race-rolling { opacity: 0; }
+.race[data-run="racing"] .race-car, .race[data-run="done"] .race-car { transform: translateX(calc(100cqw - 100%)); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .button { transition: background-color 120ms, scale 120ms; }
+  .button:active { scale: 0.96; }
+
+  /* Headlamps come on when you point at a car. */
+  .headlamps::after {
+    content: ""; position: absolute; inset: 0; opacity: 0; pointer-events: none;
+    background:
+      radial-gradient(circle at 19% 54.5%, #fff6cf 0 0.6%, rgb(253 243 196 / 0.5) 2.5%, transparent 9%),
+      conic-gradient(from 254deg at 19% 54.5%, transparent, rgb(253 243 196 / 0.4) 9deg, rgb(253 243 196 / 0.4) 17deg, transparent 26deg);
+  }
+  .group:hover .headlamps::after, .group:focus-within .headlamps::after { opacity: 1; animation: lamp-flicker 420ms linear; }
+  .headlamps img { transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .group:hover .headlamps img { transform: translateX(-1.5%) scale(1.04); }
+  a:hover > span > svg > .logo-lamp { animation: lamp-flicker 420ms linear; }
+
+  .tick:checked { animation: tick 320ms cubic-bezier(0.3, 1.8, 0.5, 1); }
+  /* Timed, not tied to scrolling: a half-drawn bar would show the wrong years. */
+  .years { transform-origin: left; animation: gauge 600ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .winner { animation: tick 420ms cubic-bezier(0.3, 1.8, 0.5, 1); transform-origin: left; }
+
+  .race[data-run="racing"] .race-car { transition: transform var(--time) cubic-bezier(0.45, 0.05, 0.75, 0.7); }
+  .race[data-run="ready"] .race-car { transition: transform 500ms ease-in-out; }
+  .race[data-run="racing"] .race-rolling { opacity: 1; }
+  .race[data-run="racing"] .race-still { opacity: 0; }
+
+  @supports (animation-timeline: view()) {
+    /* Cards pull in as they reach the screen, and score bars fill like a gauge. */
+    .park { animation: park linear backwards; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+    .gauge { transform-origin: left; animation: gauge ease-out backwards; animation-timeline: view(); animation-range: entry 0% cover 10%; }
+    .scroll-road { display: block; position: absolute; inset: auto 0 -1px; height: 0; overflow: visible; pointer-events: none; container-type: inline-size; }
+    .scroll-car { position: absolute; left: 0; bottom: 0; width: 38px; animation: cruise linear both; animation-timeline: scroll(root); }
+    .scroll-wheel { transform-origin: 0 0; animation: scroll-wheel linear both; animation-timeline: scroll(root); }
+  }
+}
+@keyframes lamp-flicker { 0%, 22%, 48% { opacity: 0.1; } 24%, 46%, 60%, 100% { opacity: 1; } }
+@keyframes tick { from { scale: 0.4; } }
+@keyframes park { from { opacity: 0.2; translate: 3.5rem 0; } }
+@keyframes gauge { from { scale: 0 1; } }
+@keyframes cruise { from { transform: translateX(-38px); } to { transform: translateX(calc(100cqw - 38px)); } }
+@keyframes scroll-wheel { to { transform: rotate(14turn); } }
+
 @media print {
   html, body { background: #fff; color: #000; }
   header, footer, nav, form { display: none !important; }

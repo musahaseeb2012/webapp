@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+const MAX_SHOWN = 40;
+
 export type SearchEntry = { title: string; href: string; kind: string; summary: string; keywords: string };
 
 function find(entries: SearchEntry[], query: string): SearchEntry[] {
@@ -53,7 +55,7 @@ export function Search({ entries, suggestions }: { entries: SearchEntry[]; sugge
         </div>
       )}
       <ul className="mt-2 divide-y divide-line">
-        {results.map((r) => (
+        {results.slice(0, MAX_SHOWN).map((r) => (
           <li key={r.href} className="group relative py-5">
             <h2 className="text-xl tracking-normal [font-stretch:100%]">
               <Link href={r.href} className="after:absolute after:inset-0 group-hover:underline group-hover:decoration-lamp group-hover:underline-offset-4">{r.title}</Link>
@@ -62,6 +64,7 @@ export function Search({ entries, suggestions }: { entries: SearchEntry[]; sugge
           </li>
         ))}
       </ul>
+      {results.length > MAX_SHOWN && <p className="mt-4 text-muted">Showing the best {MAX_SHOWN}. Add a word to narrow it down.</p>}
     </div>
   );
 }

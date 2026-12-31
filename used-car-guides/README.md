@@ -34,6 +34,18 @@ Open http://localhost:3000.
 
 The common issues, inspection list, costs, and pros and cons come from the fields at the top, so every guide keeps the same layout.
 
+## The model list
+
+`content/models.json` lists every brand and model on `/models`, with runs of US model years. To add one, add a line:
+
+```json
+{ "name": "Camry", "body": "car", "years": [[1990, 2027]] }
+```
+
+`body` is `car`, `suv`, `pickup` or `van`. Add `"electric": true` for battery cars. For a new year, raise `LAST_YEAR` in `src/lib/model-row.ts`. A model links to its full guide automatically when the brand and model names match.
+
+The list is based on NHTSA vehicle records (US public domain) as compiled in [@meterapp/vehicle-db](https://github.com/MeterApp/vehicle-db) (CC BY 4.0, MeterApp and contributors). It was then changed: variants grouped, trucks and non-US names removed, and wrong end years corrected by hand.
+
 ## Add a DIY guide
 
 1. Copy `content/diy/_template.md`. The file name becomes the address: `content/diy/wiper-blades.md` is `/diy/wiper-blades`.
@@ -79,6 +91,7 @@ Copy `.env.example` to `.env.local`. Rebuild after changing any of these.
 
 ```
 content/cars, content/diy   The guides
+content/models.json         Every brand and model, with years
 src/app                     Pages, sitemap, robots, social image
 src/components              Reusable interface parts
 src/lib/schema.ts           Fields a guide can have

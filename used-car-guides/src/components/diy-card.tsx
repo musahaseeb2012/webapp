@@ -5,7 +5,7 @@ import { Difficulty } from "./difficulty";
 
 export function DiyCard({ guide, headingLevel: Heading = "h3" }: { guide: DiyGuide; headingLevel?: "h2" | "h3" }) {
   return (
-    <article className="group relative flex h-full flex-col rounded-md bg-panel p-6 hover:bg-raised">
+    <article className="park group relative flex h-full flex-col rounded-md bg-panel p-6 hover:bg-raised">
       <Heading className="text-xl">
         <Link href={guide.href} className="after:absolute after:inset-0">{guide.title}</Link>
       </Heading>

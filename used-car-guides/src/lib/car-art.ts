@@ -116,7 +116,7 @@ function wheel(cx: number, r: number): string {
     const a = i * 72 - 90;
     return `<g transform="rotate(${a})"><path d="M${rim * 0.16} ${-rim * 0.16} L${rim * 0.94} ${-rim * 0.24} L${rim * 0.94} ${-rim * 0.05} L${rim * 0.3} 0 L${rim * 0.94} ${rim * 0.05} L${rim * 0.94} ${rim * 0.24} L${rim * 0.16} ${rim * 0.16} Z"/></g>`;
   }).join("");
-  return `<g transform="translate(${cx} ${cy})">
+  return `<g transform="translate(${cx} ${cy})"><g class="wheel wheel-${Math.round(r)}">
 <circle r="${r}" fill="#08090a"/>
 <circle r="${r - 2}" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="2"/>
 <circle r="${rim}" fill="#121416"/>
@@ -124,10 +124,42 @@ function wheel(cx: number, r: number): string {
 <g fill="url(#rim)">${spokes}</g>
 <circle r="${rim}" fill="none" stroke="url(#rim)" stroke-width="4"/>
 <circle r="${rim * 0.2}" fill="#1a1d1f" stroke="#8b9296" stroke-width="1.5"/>
-</g>`;
+</g></g>`;
 }
 
-export function renderCarArt({ body, paint }: { body: ArtBody; paint: string }): string {
+/**
+ * still:   the full studio scene (the default)
+ * arrive:  the same scene, with the car driving in and switching its headlamps on
+ * car:     the car alone on a transparent background
+ * rolling: the car alone, wheels turning
+ */
+export const artVariants = ["still", "arrive", "car", "rolling"] as const;
+export type ArtVariant = (typeof artVariants)[number];
+
+/** How far the car drives in, in drawing units. The wheels turn by exactly this distance. */
+const DRIVE_IN = 1500;
+
+function motionStyles(variant: ArtVariant, radius: number): string {
+  if (variant === "arrive") {
+    const turn = Math.round((DRIVE_IN / radius) * (180 / Math.PI));
+    return `<style>@media (prefers-reduced-motion:no-preference){
+.wheel{transform-origin:0 0;animation:turn 2.4s cubic-bezier(.12,.6,.25,1) backwards}
+.drive{animation:drive 2.4s cubic-bezier(.12,.6,.25,1) backwards}
+.settle{transform-origin:435px 640px;animation:settle .9s 1.75s ease-out}
+.beam{animation:lamps 1s 2.3s linear backwards}
+@keyframes turn{from{transform:rotate(${turn}deg)}}
+@keyframes drive{from{transform:translateX(${DRIVE_IN}px)}}
+@keyframes settle{35%{transform:rotate(-.7deg)}70%{transform:rotate(.25deg)}}
+@keyframes lamps{0%,28%,42%{opacity:0}30%,40%{opacity:.8}50%,60%{opacity:.35}}
+}</style>`;
+  }
+  if (variant === "rolling") {
+    return `<style>.wheel{transform-origin:0 0;animation:turn .45s linear infinite}@keyframes turn{to{transform:rotate(-360deg)}}@media (prefers-reduced-motion:reduce){.wheel{animation:none}}</style>`;
+  }
+  return "";
+}
+
+export function renderCarArt({ body, paint, variant = "still" }: { body: ArtBody; paint: string; variant?: ArtVariant }): string {
   const s = shapes[body];
   const arch = s.radius + 9;
   const cy = GROUND - s.radius;
@@ -163,8 +195,11 @@ ${s.handles.map(([x, y]) => `<rect x="${x}" y="${y}" width="40" height="6" rx="3
 <path d="${s.upper}" fill="none" stroke="url(#edge)" stroke-width="3.5"/>
 ${wheel(front, s.radius)}${wheel(rear, s.radius)}`;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
-<defs>
+  const alone = variant === "car" || variant === "rolling";
+  const size = alone ? 'viewBox="20 -10 1160 396" width="1160" height="396"' : 'viewBox="0 0 1600 900" width="1600" height="900"';
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${size}>
+${motionStyles(variant, s.radius)}<defs>
 <radialGradient id="wall" cx=".46" cy=".4" r=".72"><stop offset="0" stop-color="${wallLight}"/><stop offset=".42" stop-color="${wallMid}"/><stop offset="1" stop-color="${wallDark}"/></radialGradient>
 <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(paint, "#0b0e10", 0.72)}"/><stop offset="1" stop-color="#0b0e10"/></linearGradient>
 <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${bodyLight}"/><stop offset=".28" stop-color="${paint}"/><stop offset=".6" stop-color="${bodyMid}"/><stop offset="1" stop-color="${bodyDark}"/></linearGradient>
@@ -177,12 +212,15 @@ ${wheel(front, s.radius)}${wheel(rear, s.radius)}`;
 <radialGradient id="shadow"><stop offset="0" stop-color="#000" stop-opacity=".9"/><stop offset=".7" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
 <mask id="mirror" maskUnits="userSpaceOnUse" x="0" y="640" width="1600" height="260"><rect x="0" y="640" width="1600" height="260" fill="url(#fade)"/></mask>
 <clipPath id="shell"><path d="${outline}"/></clipPath><clipPath id="glazing"><path d="${s.glass}"/></clipPath>
+<linearGradient id="beam" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#fdf3c4" stop-opacity=".6"/><stop offset="1" stop-color="#fdf3c4" stop-opacity="0"/></linearGradient>
 <g id="car">${car}</g>
 </defs>
+${alone ? '<use href="#car"/>' : `
 <rect width="1600" height="900" fill="url(#wall)"/>
 <rect y="596" width="1600" height="304" fill="url(#floor)"/>
-<g mask="url(#mirror)"><use href="#car" transform="translate(200 1014) scale(1 -1)"/></g>
-<ellipse cx="780" cy="642" rx="600" ry="26" fill="url(#shadow)"/>
-<use href="#car" transform="translate(200 266)"/>
+<g mask="url(#mirror)"><g class="drive"><use href="#car" transform="translate(200 1014) scale(1 -1)"/></g></g>
+<g class="drive"><ellipse cx="780" cy="642" rx="600" ry="26" fill="url(#shadow)"/>
+<g class="settle"><use href="#car" transform="translate(200 266)"/></g></g>
+${variant === "arrive" ? `<path class="beam" d="M292 ${s.sill + 148} L-60 ${s.sill + 90} V650 L292 ${s.sill + 178} Z" fill="url(#beam)"/>` : ""}`}
 </svg>`;
 }

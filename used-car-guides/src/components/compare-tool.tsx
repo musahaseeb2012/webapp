@@ -6,6 +6,7 @@ import type { CarSummary } from "@/lib/car-summary";
 import { annualTotal } from "@/lib/costs";
 import { bodyLabel, moneyRange, yearRange } from "@/lib/format";
 import { CarImage } from "./car-image";
+import { DragRace } from "./drag-race";
 import { ScoreMeter } from "./score-meter";
 
 const MAX = 3;
@@ -108,7 +109,7 @@ export function CompareView({ cars, selected }: { cars: CarSummary[]; selected: 
                 {chosen.map((car, i) => (
                   <div role="cell" key={car.slug} className="min-w-0 text-[0.95rem] tabular-nums sm:text-base">
                     {row.render(car)}
-                    {hasWinner && ranks[i] === top && <span className="mt-1 block text-sm font-semibold text-good">Best here</span>}
+                    {hasWinner && ranks[i] === top && <span className="mt-1 block winner text-sm font-semibold text-good">Best here</span>}
                   </div>
                 ))}
               </div>
@@ -116,6 +117,7 @@ export function CompareView({ cars, selected }: { cars: CarSummary[]; selected: 
           })}
         </div>
       )}
+      {chosen.length > 1 && <DragRace key={chosen.map((c) => c.slug).join()} cars={chosen} />}
     </>
   );
 }

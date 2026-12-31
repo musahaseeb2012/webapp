@@ -21,6 +21,7 @@ export const site = {
 
 export const navigation = [
   { href: "/guides", label: "Buying guides" },
+  { href: "/models", label: "All models" },
   { href: "/diy", label: "DIY guides" },
   { href: "/compare", label: "Compare" },
   { href: "/ownership-costs", label: "Ownership costs" },

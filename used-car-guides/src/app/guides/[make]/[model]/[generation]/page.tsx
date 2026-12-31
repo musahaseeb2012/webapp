@@ -80,7 +80,7 @@ export default async function BuyingGuidePage({ params }: Props) {
 
       <div className="relative bg-panel">
         <div className="relative aspect-video max-h-[70vh] w-full md:aspect-[21/9]">
-          <CarImage car={car} sizes="100vw" priority className="object-[50%_70%]" />
+          <CarImage car={car} sizes="100vw" priority arrive className="object-[50%_70%]" />
         </div>
       </div>
       <p className="wrap pt-3 text-xs text-muted">
