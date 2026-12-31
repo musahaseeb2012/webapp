@@ -1570,6 +1570,7 @@ function trace(view,frac,bySeg){ // fill in the map and the table
     if(cans[q.i]!==undefined&&S.took[q.i]!==Math.floor((cam+n*SEG)/LEN))stamp(KIND.can[0],a.x+a.w*cans[q.i],a.y,300*a.s*U,cl,k);
     if(q.i===2&&a.w>8){const W2=a.w*1.18,hh=a.w*.95,t=a.w*.24;g.globalCompositeOperation='source-over';g.globalAlpha=1;g.fillStyle=grey(z1);
       for(const d of[-1,1])g.fillRect((a.x+d*W2-W2*.03)*s,(a.y-hh)*s,W2*.06*s,(Math.min(a.y,cl)-a.y+hh)*s);g.fillRect((a.x-W2*1.03)*s,(a.y-hh-t)*s,W2*2.06*s,t*1.14*s)}
+    if(course&&field&&q.masts){g.setTransform(s,0,0,s,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.fillStyle=grey(z1);for(const x of q.masts){const X=a.x+a.w*x,z=a.s*U,Y=a.y-3.5*MASTH*z,m=MASTH*.95*z;if(X<-m||X>W+m||Y>cl)continue;g.fillRect(X-Math.max(1.5,m*.05),Y,Math.max(3,m*.1),Math.min(a.y,cl)-Y);g.fillRect(X-m*.8,Y-m*.55,m*1.6,m*1.1)}g.setTransform(1,0,0,1,0,0)}
     const rs=bySeg.get(q.i);if(rs)for(const r of rs){const u=mod(r.d,SEG)/SEG,sc=lerp(a.s,e.s,u),j=RIVAL+S.cars.indexOf(r)*4,x=placed(r,a,e,u,sc);
       point(j,Math.max(60,mod(r.d-cam,LEN)),r.v*SHUTTER);
       if(x)stamp(x.v.img,x.x+x.v.off*x.k,x.y+x.v.foot*x.k,x.v.w*x.k,cl,j);else stamp(artOf(r.id,0),lerp(a.x,e.x,u)+sc*ROAD*U*r.x,lerp(a.y,e.y,u)+sc*30*U,CARW*sc*U,cl,j)}}
@@ -1669,16 +1670,19 @@ function draw(dt){
     for(let i=view.length-1;i>=0;i--)things(i,2);
     haze=1;
   }
-  if(smear&&!calm&&p.v>MAX*.03){trace(view,frac,bySeg);smear()}
+  const fast=!calm&&p.v>MAX*.03,shot=course&&film,moving=!!shot&&filming&&fast;
+  if(moving)trace(view,frac,bySeg);else if(smear&&!shot&&fast){trace(view,frac,bySeg);smear()}
   const storm=course&&!calm;let gpu=false; // rain, spray and sparks: beyond the car, then in front of it
   if(storm){scrape(dt);gpu=!!spray&&spray.paint(b.i,frac,camY,cam);if(gpu)spray.show(false);else drizzle(view,cam,false)}
   if(course)lamps(view);else shafts(view,h,clip);hero(dt);for(const f of late)f();if(storm){if(gpu)spray.show(true);else drizzle(view,cam,true)} // light rays pass behind the player's car
-  if(course){if(!tone){c.globalCompositeOperation='multiply';c.fillStyle=air().grade;c.fillRect(-20,-20,W+40,H+40);c.globalCompositeOperation='source-over'}}
+  if(moving)keepSharp();
+  if(course){if(!tone&&!shot){const glow=plainFilm();c.globalCompositeOperation='multiply';c.fillStyle=air().grade;c.fillRect(-20,-20,W+40,H+40);c.globalCompositeOperation='source-over';glow()}}
   else{c.fillStyle='rgba(255,140,50,.1)';c.fillRect(-20,-20,W+40,H+40)} // everything takes a little of the sun's colour
   burnOn(dt);
   c.restore();
   if(p.boost&&!calm){c.strokeStyle='#ffffff90';c.lineWidth=2;c.beginPath();
     for(let i=0;i<26;i++){const a=Math.random()*6.3,r=Math.max(W,H)*(.36+Math.random()*.2);c.moveTo(W/2+Math.cos(a)*r,hor+Math.sin(a)*r);c.lineTo(W/2+Math.cos(a)*r*1.25,hor+Math.sin(a)*r*1.25)}c.stroke()}
+  if(shot&&shot(moving))return;
   if(tone)tone(h);
 }
 function gantry(a,cl,c=main){
@@ -1830,6 +1834,112 @@ void main(){
     c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(cv,0,0);c.restore();
   };
 }
+/* ---------- The circuit's camera ----------
+   One pass over the finished picture, in real brightness (16-bit), where lamps are far brighter than white:
+   1. SUBS moments spread over the open shutter are averaged. Drawing the world that often would be far too slow, so each
+      moment is rebuilt from the one drawing: distance, bends, hills and each rival's own speed say where a point stood then.
+      Light is averaged, not screen colours, so lamps leave bright trails. The player's car is masked out and stays sharp.
+   2. Bloom: what is brighter than white, halved in size five times and added back up.
+   3. ACES.  4. The grade: cool shadows, warm highlights. */
+const SUBS=phone?16:24, LAMP=9, GLOW=.34, COOLS=[.84,.98,1.2], WARMS=[1.1,1,.83]; // LAMP: brightness of a floodlight, where 1 is white
+const fl=v=>v.toFixed(4);let film=null,filming=true; // filming: motion blur on
+function openFilm(){
+  const cv=document.createElement('canvas'),gl=cv.getContext('webgl2',{alpha:false,antialias:false,depth:false});if(!gl)return null;
+  if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))return null;
+  const V=`#version 300 es
+void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}`,T=`#version 300 es
+precision highp float;out vec4 o;
+`;
+  const SCENE=T+`uniform sampler2D img,map,lut;uniform vec2 res,mid;uniform float px,cap,on;uniform vec3 night;uniform vec4 car;
+vec3 light(vec2 q){ // screen colour to light; evening over everything but the lamps
+  vec3 s=texture(img,q/res).rgb,c=s*s*(.8+.2*s); // in the wet road they are dimmer than in the air
+  return c*mix(night,vec3(mix(${fl(LAMP)},2.2,smoothstep(0.,12.,q.y-mid.y))),smoothstep(.93,1.,min(s.r,min(s.g,s.b))));}
+vec2 dither;float id(vec2 p){return floor(texture(map,(p+dither)/res).r*255.+.5);}
+vec4 path(float k,vec2 p){ // how the point moves: drift over the whole shutter, closing speed, and how near it is
+  vec4 a=texelFetch(lut,ivec2(int(k),0),0)*255.,b=texelFetch(lut,ivec2(int(k),1),0)*255.;float r=min((b.r*256.+b.g)/65535.*4.-2.,.9);
+  return vec4(vec2(a.r*256.+a.g,a.b*256.+a.a)/65535.*1024.-512.,r/(1.-r),b.b);}
+vec2 shift(vec4 m,vec2 p,float t){float d=max(1.+m.z*t,.2);return((p-mid)*m.z*t+m.xy*t*(1.+m.z))/d;} // where it stood at moment t, in true perspective
+void main(){
+  vec2 p=vec2(gl_FragCoord.x/px,res.y-gl_FragCoord.y/px);
+  vec3 sharp=light(p);float mine=smoothstep(.3,.75,texture(map,p/res).g),lift=1.+.6*(1.-smoothstep(.75,1.25,length((p-car.xy)/car.zw)));
+  if(on<.5||mine>.99){o=vec4(sharp*lift,1.);return;}
+  float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));dither=(vec2(j,fract(j*7.31+.37))-.5)*1.6;
+  float k=id(p);vec4 m=path(k,p);vec2 v=shift(m,p,.5)-shift(m,p,-.5);
+  vec2 way=normalize(p-mid+.01); // something nearer and faster close by passes over this pixel too
+  for(int i=0;i<8;i++){float f=(float(i)-4.+j)*.125*cap;vec2 q=p+way*f;vec4 t=path(id(q),q);vec2 w=shift(t,q,.5)-shift(t,q,-.5);
+    if(t.w<m.w-6.&&min(length(w),cap)*.5>abs(f)&&length(w)>length(v)){m=t;v=w;}}
+  float l=length(v),fit=min(1.,cap/max(l,.001));if(l*px<.8){o=vec4(sharp*lift,1.);return;}
+  vec4 c=vec4(0.);
+  for(int i=0;i<${SUBS};i++){vec2 q=p+shift(m,p,(float(i)+j)/${SUBS}.-.5)*fit;vec4 h=texture(map,q/res);float s=id(q);
+    c+=vec4(light(q),1.)*(s!=k&&s>=${RIVAL}.?.03:1.)*(1.-.98*step(.2,h.g));}
+  o=vec4(mix(c.rgb/c.a,sharp,mine)*lift,1.);
+}`;
+  const DOWN=T+`uniform sampler2D a;uniform vec2 one;uniform float first;void main(){ // one: size of a source pixel
+  vec2 q=gl_FragCoord.xy*one*(first>.5?4.:2.);vec3 c=vec3(0.);float n=0.;
+  for(int i=0;i<4;i++){vec2 d=(vec2(i&1,i>>1)*2.-1.)*one;vec3 s=texture(a,q+d).rgb;float w=1.;
+    if(first>.5){float y=max(s.r,max(s.g,s.b)),e=max(y-1.,0.);s=min(s*e/max(y,.001),vec3(12.));w=1./(1.+y*.25);} // only what is brighter than white
+    c+=s*w;n+=w;}o=vec4(c/n,1.);}`;
+  const UP=T+`uniform sampler2D a;uniform vec2 one;uniform float k;void main(){vec2 q=gl_FragCoord.xy*one*.5;vec3 c=texture(a,q).rgb*4.;
+  for(int i=0;i<4;i++){vec2 d=(vec2(i&1,i>>1)*2.-1.)*one;c+=texture(a,q+d).rgb+2.*texture(a,q+(i<2?vec2(d.x,0.):vec2(0.,d.y))*vec2(i==0?-1.:1.,1.)*vec2(1.,i==2?-1.:1.)).rgb*1.;}o=vec4(c/16.*k,1.);}`;
+  const LAST=T+`uniform sampler2D a,glow,fire;uniform vec2 res;uniform vec4 box,car;uniform float px,ev;
+vec3 aces(vec3 c){vec3 v=c*mat3(.59719,.35458,.04823,.07600,.90834,.01566,.02840,.13383,.83777);
+  v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081);
+  return clamp(v*mat3(1.60475,-.53108,-.07367,-.10208,1.10813,-.00605,-.00327,-.07276,1.07602),0.,1.);}
+void main(){
+  vec2 p=vec2(gl_FragCoord.x/px,res.y-gl_FragCoord.y/px);vec3 L=vec3(.2126,.7152,.0722);
+  vec3 c=texture(a,gl_FragCoord.xy/(res*px)).rgb;float y=dot(c,L);
+  c=max(mix(vec3(y),c,mix(1.16,1.3,smoothstep(.8,1.2,length((p-car.xy)/car.zw)))),0.)*(1.+1.1*min(y*y*y,1.));
+  c+=texture(glow,gl_FragCoord.xy/(res*px)).rgb*${fl(GLOW)};
+  vec2 f=(p-box.xy)/max(box.zw,1.);
+  if(box.z>0.&&f.x>0.&&f.x<1.&&f.y>.004&&f.y<.996){vec3 lo=texture(fire,vec2(f.x,f.y*.5)).rgb;c+=pow(lo,vec3(1.7))*vec3(.2,1.15,2.)+texture(fire,vec2(f.x,.5+f.y*.5)).rgb*vec3(12.,18.,26.);}
+  c=aces(c*ev);
+  float t=dot(c,L),hi=smoothstep(.06,.62,t);vec3 g=c*mix(vec3(${COOLS.map(fl)}),vec3(${WARMS.map(fl)}),hi);
+  g*=t/max(dot(g,L),1e-4);c=mix(g,c,smoothstep(.85,1.,t)*.6)+vec3(0.,.0003,.0012)*(1.-hi); // same brightness, other colour; the last of the shadows leans to navy
+  c=pow(clamp(c,0.,1.),vec3(1./2.2));
+  o=vec4(c+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.,1.);
+}`;
+  const make=(f)=>{const P=gl.createProgram();for(const[k,v]of[[gl.VERTEX_SHADER,V],[gl.FRAGMENT_SHADER,f]]){const q=gl.createShader(k);gl.shaderSource(q,v);gl.compileShader(q);if(!gl.getShaderParameter(q,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(q));return null}gl.attachShader(P,q)}
+    gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS)){console.warn(gl.getProgramInfoLog(P));return null}const u={P};for(let i=gl.getProgramParameter(P,gl.ACTIVE_UNIFORMS);i--;){const n=gl.getActiveUniform(P,i).name;u[n]=gl.getUniformLocation(P,n)}return u};
+  const scene=make(SCENE),down=make(DOWN),up=make(UP),last=make(LAST);if(!scene||!down||!up||!last)return null;
+  gl.bindVertexArray(gl.createVertexArray());
+  const tex=soft=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,soft?gl.LINEAR:gl.NEAREST],[gl.TEXTURE_MAG_FILTER,soft?gl.LINEAR:gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b);return t};
+  const img=tex(1),map=tex(0),lutT=tex(0),fire=tex(1),LV=phone?5:6;gl.bindTexture(gl.TEXTURE_2D,fire);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
+  const pads=Array.from({length:LV},()=>({t:tex(1),f:gl.createFramebuffer(),w:0,h:0})); // the picture, then ever smaller ones of its light
+  const bind=(i,t)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t)};let w=0,h=0,mapped=false,ok=true;
+  const size=()=>{pads.forEach((q,i)=>{q.w=Math.max(2,i?Math.ceil(w/2**(i+1)):w);q.h=Math.max(2,i?Math.ceil(h/2**(i+1)):h);bind(0,q.t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,q.w,q.h,0,gl.RGBA,gl.HALF_FLOAT,null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,q.f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,q.t,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)ok=false})};
+  const to=q=>{gl.bindFramebuffer(gl.FRAMEBUFFER,q?q.f:null);gl.viewport(0,0,q?q.w:w,q?q.h:h)},go=()=>gl.drawArrays(gl.TRIANGLES,0,3);
+  const run=moving=>{
+    if(gl.isContextLost()||!ok){film=null;return false}
+    const C=main.canvas;if(w!==C.width||h!==C.height){w=cv.width=C.width;h=cv.height=C.height;size();if(!ok){film=null;return false}}
+    const send=(i,t,e)=>{bind(i,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,e)},z=CARW/PZ*CAMD*U,frame=u=>{gl.uniform2f(u.res,w/px,h/px);gl.uniform1f(u.px,px);gl.uniform4f(u.car,W/2,base-z*.2,z*.55,z*.34)};
+    gl.disable(gl.BLEND);gl.useProgram(scene.P);send(0,img,C);
+    if(moving||!mapped){send(1,map,mapC);bind(2,lutT);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,2,0,gl.RGBA,gl.UNSIGNED_BYTE,lut);mapped=true}else{bind(1,map);bind(2,lutT)}
+    gl.uniform1i(scene.img,0);gl.uniform1i(scene.map,1);gl.uniform1i(scene.lut,2);frame(scene);gl.uniform2f(scene.mid,W/2,hor);gl.uniform1f(scene.cap,W*LONGEST*(W<H?1.6:1.15));gl.uniform1f(scene.on,moving?1:0);gl.uniform3fv(scene.night,air().night);
+    to(pads[0]);go();
+    gl.useProgram(down.P);gl.uniform1i(down.a,0);
+    for(let i=1;i<LV;i++){const q=pads[i-1];bind(0,q.t);gl.uniform2f(down.one,1/q.w,1/q.h);gl.uniform1f(down.first,i===1?1:0);to(pads[i]);go()}
+    gl.useProgram(up.P);gl.uniform1i(up.a,0);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+    for(let i=LV-1;i>1;i--){const q=pads[i];bind(0,q.t);gl.uniform2f(up.one,1/q.w,1/q.h);gl.uniform1f(up.k,.85);to(pads[i-1]);go()}
+    gl.disable(gl.BLEND);gl.useProgram(last.P);bind(0,pads[0].t);bind(1,pads[1].t);if(fireBox)send(2,fire,fireC);else bind(2,fire);
+    gl.uniform1i(last.a,0);gl.uniform1i(last.glow,1);gl.uniform1i(last.fire,2);frame(last);gl.uniform4fv(last.box,fireBox||[0,0,0,0]);gl.uniform1f(last.ev,EXPOSURE*air().ev);
+    to(null);go();
+    c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(cv,0,0);c.restore();return true;
+  };
+  return run;
+}
+const maskOf=make(180,150,()=>{}),mk=maskOf.getContext('2d');
+function keepSharp(){ // the player's car goes into the map's green channel
+  if(!jetAt)return;const k=1/2/px,g=mg2;mk.globalCompositeOperation='copy';mk.drawImage(heroC,0,0,180,150);mk.globalCompositeOperation='source-in';mk.fillStyle='#0f0';mk.fillRect(0,0,180,150);
+  g.save();g.setTransform(jetAt.a*k,jetAt.b*k,jetAt.c*k,jetAt.d*k,jetAt.e*k,jetAt.f*k);g.imageSmoothingEnabled=true;g.globalCompositeOperation='lighter';g.globalAlpha=1;g.drawImage(maskOf,0,0,360,300);g.restore();
+}
+const tinyC=make(8,8,()=>{}),tg=tinyC.getContext('2d');
+function plainFilm(){ // no such pass here (slow, or no WebGL 2): glow round the lamps and the same cool and warm lean, in plain drawing
+  const C=main.canvas,w=Math.max(8,C.width>>3),h=Math.max(8,C.height>>3);if(tinyC.width!==w||tinyC.height!==h){tinyC.width=w;tinyC.height=h}
+  tg.globalCompositeOperation='copy';tg.drawImage(C,0,0,w,h);tg.globalCompositeOperation='multiply';for(let i=0;i<3;i++)tg.drawImage(tinyC,0,0);
+  return()=>{c.save();c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='soft-light';c.globalAlpha=.3;c.fillStyle='#1c4a9c';c.fillRect(0,0,C.width,C.height);
+    c.globalCompositeOperation='lighter';c.globalAlpha=.5;c.drawImage(tinyC,0,0,C.width,C.height);c.globalAlpha=.2;const e=C.width*.02;c.drawImage(tinyC,-e,-e,C.width+2*e,C.height+2*e);c.restore()};
+}
 /* ---------- Flames and bloom ----------
    A screen stops at white, so the nitro flame is worked out in real brightness, where 1 is white and the core is HOT times
    that. Clipping to the screen turns the core white and leaves the cooler edge blue. Bloom takes only what is above white,
@@ -1861,7 +1971,7 @@ function burnOn(dt){
   burn+=((S.p.boost?1:0)-burn)*Math.min(1,dt*16);if(burn<.03||flames.length<6||!jetAt)return;
   const set=jets.map(([x,y],i)=>{const k=burn*(calm?1:.88+Math.random()*.24),w=FQ*(.7+.3*k);return[flames[calm?i%6:Math.random()*6|0],k,x-FX*w/FQ,y-FY*k,w,FQ*k]});
   const put=(g,over)=>{g.globalCompositeOperation='lighter';for(const[v,k,...at]of set){g.globalAlpha=Math.min(1,k);g.drawImage(over?v.over:v,...at)}};
-  if(tone){ // hand them to the last pass on their own sheet: up to white in the top half, the rest below
+  if(tone||course&&film){ // hand them to the last pass on their own sheet: up to white in the top half, the rest below
     const u=CARW/PZ*CAMD*U/360,X=W/2-270*u,Y=base+30*U/CAMH-182*u,w=Math.ceil(540*u*px),h=Math.ceil(300*u*px),g=fg;
     if(fireC.width!==w||fireC.height!==h*2){fireC.width=w;fireC.height=h*2}
     g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.clearRect(0,0,w,h*2);
@@ -2568,8 +2678,8 @@ let fN=0,fT=0,prev=0,tuned=false,busy=true; // busy: still building models in th
    first, one at a time, and sharpness last and only a little. It keeps watching, because phones slow down as they warm up. */
 const STEPS=6;let level=0,held=null,lag=[],first=0,cap=1/48,rest=0;
 function lighten(n){
-  held=held||{live,road,tone,field,spray};level=n;
-  live=held.live&&n<1;rays=n<1?9:5;road=n<(course?3:2)?held.road:null;tone=n<(course?2:3)?held.tone:null;slab=n<3?4:16;field=n<5?held.field:null;spray=n<4?held.spray:null;
+  held=held||{live,road,tone,field,spray,film};level=n;
+  live=held.live&&n<1;rays=n<1?9:5;road=n<(course?3:2)?held.road:null;tone=n<(course?2:3)?held.tone:null;slab=n<3?4:16;field=n<5?held.field:null;spray=n<4?held.spray:null;film=n<2?held.film:null;
   const q=n<4?1:n<5?.85:.7;if(q!==qual){qual=q;size()}
   lag=[];rest=6;
 }
@@ -2587,14 +2697,14 @@ function tune(dt){
   if(busy&&(waited+=dt)<25){fN=fT=0;return} // loading hiccups say nothing about its speed
   fT+=dt;if(++fN<75&&(fT<1.6||fN<8))return;const avg=fT/fN;fN=fT=0;
   if(prev&&avg>prev*.93&&avg<1/27){qual=Math.min(1,qual/.8);if(qual===1&&avg<1/27)rays=9;tuned=true;size();return}
-  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else if(avg>1/34&&shed<SHED.length){if(!shed)full={smear,live,road,tone,field,spray};prev=0;SHED[shed++]()} // then give up one effect at a time, the 3D trackside last
+  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else if(avg>1/34&&shed<SHED.length){if(!shed)full={smear,live,road,tone,field,spray,film};prev=0;SHED[shed++]()} // then give up one effect at a time, the 3D trackside last
   else tuned=true;
 }
 let waited=0,shed=0,full=null,ready=false; // ready: everything is built
-const dropRoad=()=>{road=null;slab=16},dropTone=()=>{tone=null},SHED=[()=>{smear=null},()=>{live=false},()=>course?dropTone():dropRoad(),()=>course?dropRoad():dropTone(),()=>{spray=null},()=>{field=null}]; // the wet road is what makes the circuit, so it stays longer there
+const dropRoad=()=>{road=null;slab=16},dropTone=()=>{tone=null},SHED=[()=>{if(!course||!film)smear=null},()=>{live=false},()=>{if(!course)dropRoad();else if(film)film=smear=tone=null;else dropTone()},()=>course?dropRoad():dropTone(),()=>{spray=null},()=>{field=null}]; // the wet road is what makes the circuit, so it stays longer there
 function retune(){ // the other track is another load: start again with everything on
   if(phone){if(held)lighten(0);return}
-  if(full){({smear,live,road,tone,field,spray}=full);slab=4;full=null}shed=0;tuned=false;prev=fN=fT=0;if(qual<1){qual=1;rays=9;size()}
+  if(full){({smear,live,road,tone,field,spray,film}=full);filming=true;slab=4;full=null}shed=0;tuned=false;prev=fN=fT=0;if(qual<1){qual=1;rays=9;size()}
 }
 const DT=1/60;let last=0,acc=0;
 function frame(t){
@@ -2617,13 +2727,13 @@ function begin(d){
   const jobs=[...[0,1,2,3,4,5].map(i=>()=>{flames[i]=flame(i)}),()=>{skin=paintMaps()},()=>{garage=openGarage()}],made=[];
   for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
   jobs.push(()=>{road=asphalt()},()=>{if(!phone)smear=openSmear()}); // motion blur is the dearest step, and a small screen hardly shows it
-  jobs.push(()=>{field=openField()},()=>{spray=openSpray()},()=>{ready=true;stock(course)});
+  jobs.push(()=>{field=openField()},()=>{spray=openSpray()},()=>{film=openFilm()},()=>{ready=true;stock(course)});
   (function next(){const j=jobs.shift();busy=!!j||asked.includes(1);if(j)setTimeout(()=>{j();next()},20)})();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get spray(){return !!spray},bump:()=>[...bump.values()],bumps:BUMPS,get level(){return level},get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet().filter(Boolean).length}},get safe(){return safe},get turns(){return turns},garage:()=>garage,openStorm,get field(){return field&&field.stats},get segs(){return segs},get LEN(){return LEN},hud,step,pilot,choose,crowdSound,shift,revs,engineSound,marks,start,draw,MAX}; // for automated checks
+window.racing={get film(){return !!film},set filming(v){filming=v},get spray(){return !!spray},bump:()=>[...bump.values()],bumps:BUMPS,get level(){return level},get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet().filter(Boolean).length}},get safe(){return safe},get turns(){return turns},garage:()=>garage,openStorm,get field(){return field&&field.stats},get segs(){return segs},get LEN(){return LEN},hud,step,pilot,choose,crowdSound,shift,revs,engineSound,marks,start,draw,MAX}; // for automated checks
 }
 </script>
 </body>
