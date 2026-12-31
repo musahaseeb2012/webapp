@@ -16,7 +16,7 @@ order: 99                    # homepage position, lowest first
 verdict: "The exact version to look for."
 engines:
   - name: "Engine name"
-    type: "4-cylinder"       # 4-cylinder | 4-cylinder turbo | 6-cylinder | 6-cylinder turbo or supercharged | Hybrid
+    type: "4-cylinder"       # 4-cylinder | 4-cylinder turbo | 6-cylinder | 6-cylinder turbo or supercharged | 8-cylinder | Hybrid
     years: "2010–2015"
     verdict: best            # best | good | caution | avoid
     note: "Why."

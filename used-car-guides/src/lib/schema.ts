@@ -5,7 +5,7 @@ import { z } from "zod";
  * schemas, so a missing or misspelled field fails loudly with the file name.
  */
 export const bodyTypes = ["sedan", "coupe", "wagon", "hatchback", "suv"] as const;
-export const engineTypes = ["4-cylinder", "4-cylinder turbo", "6-cylinder", "6-cylinder turbo or supercharged", "Hybrid"] as const;
+export const engineTypes = ["4-cylinder", "4-cylinder turbo", "6-cylinder", "6-cylinder turbo or supercharged", "8-cylinder", "Hybrid"] as const;
 export const verdicts = ["best", "good", "caution", "avoid"] as const;
 export const severities = ["minor", "moderate", "serious"] as const;
 export const difficulties = ["Beginner", "Intermediate", "Advanced"] as const;
