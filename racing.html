@@ -260,7 +260,7 @@ keep();
   for(let n=0;n<12;n++){const q=segs[Math.floor(mod(-900-n*620+340,LEN)/SEG)];q.box=n%2?.48:-.48}
   const L=segs.map((_,i)=>clamp(at(i*SEG).curve*.075,-.5,.5));
   segs.forEach((q,i)=>{let t=0;for(let j=-18;j<=18;j++)t+=L[mod(i+j,N)];q.line=t/37});
-  TRACKS.push({name:'Grand Prix',sign:'Grand Prix',crack:.3,dry:-.035,intro:'Start last on the grid. Three laps of a packed Grand Prix circuit in a Group 1 prototype, against eleven rivals.'});keep();
+  TRACKS.push({name:'Grand Prix',sign:'Grand Prix',crack:.3,dry:-.05,intro:'Start last on the grid. Three laps of a packed Grand Prix circuit in a Group 1 prototype, against eleven rivals.'});keep();
   pick(0);seed=was;
 }
 
@@ -432,7 +432,7 @@ function boulder(v){
 let rocks=null;
 /* Road: drawn by a small WebGL pass over the asphalt. Without WebGL the road simply keeps its painted noise. */
 const DRY=.85,WET=.06; // roughness either side of the wet mask
-const GRAZE=1.35; // how the mirror on a soaked road grows towards low angles (Fresnel; pure water is 5; this camera sits high, so less looks right)
+const GRAZE=1; // how the mirror on a soaked road grows towards low angles (Fresnel; pure water is 5; this camera sits high, so less looks right)
 const TN=1024; let road=null;
 function asphalt(){
   const cv=document.createElement('canvas'),gl=cv.getContext('webgl',{alpha:true,antialias:false,depth:false});if(!gl)return null;
@@ -484,15 +484,15 @@ void main(){
   if(soak>.5){
     // Wet asphalt: water fills the puddles and leaves a thin film on the rest. How much it mirrors follows the angle of view:
     // little when looking down at it, nearly everything when looking along it.
-    float graze=pow(1.-clamp(V.y,0.,1.),${fl(GRAZE)}),film=(1.-wet)*(.62+.38*damp)*(1.-t.a*.5);
+    float graze=pow(1.-clamp(V.y,0.,1.),${fl(GRAZE)}),film=(1.-wet)*(.85+.15*damp)*(1.-t.a*.4);
     vec2 o=at+N.xz*vec2(.30,.5);vec3 pool=vec3(0.),blur=vec3(0.);
     for(int i=0;i<3;i++)pool+=hot(vec2(o.x,.5*clamp(o.y+(float(i)-1.)*.006,.004,.992)))/3.;
     // The film is rough, so what it mirrors is drawn out towards the viewer: lamps become long streaks
     float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))),sum=0.;
     for(int i=0;i<${phone?6:10};i++){float k=(float(i)+j)/${phone?'6.':'10.'}*2.-1.,g=exp(-k*k*2.2);blur+=min(texture2D(sheet,vec2(o.x+k*(j-.5)*.012,.5*clamp(o.y+k*.21,.004,.992))).rgb,vec3(1.))*g;sum+=g;}
-    float mw=wet*(.20+.76*graze),mf=film*(.06+.80*graze);
-    vec3 up=pool*2.*mw+blur/sum*2.6*mf;float cover=mw+mf*.8;
-    up=min(up,vec3(.9));dark=1.-(1.-dark)*(1.-.58*film-.5*wet); // soaked tarmac is darker
+    float mw=wet*(.45+.55*graze),mf=film*(.05+.72*graze);
+    vec3 up=pool*1.6*mw+mix(blur/sum*1.8,pool*1.45,.45)*mf;float cover=mw+mf;c*=.45;lit*=.45;
+    up=min(up,vec3(1.));dark=1.-(1.-dark)*(1.-.45*film-.45*wet); // soaked tarmac is darker
     gl_FragColor=vec4(up+c*(1.-cover),1.-(1.-dark)*(1.-cover)*(1.-lit));return;}
   vec2 q=at+N.xz*vec2(.35,.6);float dy=.006+rough*.05;vec3 below=vec3(0.);
   for(int i=0;i<3;i++)below+=texture2D(sheet,vec2(q.x,.5*clamp(q.y+(float(i)-1.)*dy,.004,.992))).rgb/3.;
@@ -1627,6 +1627,7 @@ function draw(dt){
   for(const r of S.cars){const i=Math.floor(mod(r.d,LEN)/SEG)%N;(bySeg.get(i)||bySeg.set(i,[]).get(i)).push(r)}
   built=blocks(view);
   gather(view,frac);shadows(view,frac,clip);
+  if(!road&&course)soaked(view,clip,reflectScene(view,frac,bySeg,h,clip));
   if(road)road(view,clip,reflectScene(view,frac,bySeg,h,clip)); // after the shadows: a mirror is not dimmed by shade
   // Far to near: scenery, rivals, then the player at their own depth
   const sprite=(img,sx,sy,w,cl)=>{const hh=w*img.height/img.width,top=sy-hh;if(top>=cl||sx+w/2<-20||sx-w/2>W+20||w<1.5)return;
@@ -1743,6 +1744,23 @@ function reflectScene(view,frac,bySeg,h,top){
   rg.restore();
   rg.setTransform(1,0,0,1,0,0);rg.clearRect(0,hh,w,hh);if(shadeW)rg.drawImage(sumC,0,0,shadeW,shadeH,0,hh,w,hh);
   return sheet;
+}
+/* The soaked circuit without the road shader (a slow device, or no WebGL): the same mirrored scene, cut to the shape of the
+   road and its puddles with plain canvas drawing. Puddles stay put on the track; both mirror more towards the horizon. */
+const wetC=make(8,8,()=>{}),wg=wetC.getContext('2d'),chance=(i,k)=>{const v=Math.sin(i*127.1+k*311.7)*43758.5453;return v-Math.floor(v)};
+function soaked(view,top,sheet){
+  const k=sheet.width/W,w=sheet.width,h=sheet.height/2;if(wetC.width!==w||wetC.height!==h){wetC.width=w;wetC.height=h}
+  wg.setTransform(1,0,0,1,0,0);wg.globalCompositeOperation='copy';wg.fillStyle='#0000';wg.fillRect(0,0,w,h);wg.globalCompositeOperation='source-over';wg.setTransform(k,0,0,k,0,-top*k);
+  const fade=(a,b,d)=>{const g=wg.createLinearGradient(0,top,0,H);g.addColorStop(0,`rgba(0,0,0,${a})`);g.addColorStop(.3,`rgba(0,0,0,${b})`);g.addColorStop(1,`rgba(0,0,0,${d})`);return g};
+  c.save();c.beginPath();for(const v of view){if(!v.vis)continue;const{a,e}=v,t=(a.y-v.low)/(a.y-e.y||1),x=lerp(a.x,e.x,t),q=lerp(a.w,e.w,t);c.moveTo(x-q,v.low+.5);c.lineTo(x+q,v.low+.5);c.lineTo(e.x+e.w,e.y);c.lineTo(e.x-e.w,e.y)}c.clip();
+  c.fillStyle='#04061a66';c.fillRect(0,top,W,H-top); // wet tarmac is darker
+  wg.fillStyle=fade(.8,.5,.22);wg.fillRect(0,top,W,H-top);
+  wg.fillStyle=fade(1,.9,.6);
+  for(let i=0;i<view.length;i++){const{s,a}=view[i];if(chance(s.i,1)>.3)continue;const far=view[Math.min(view.length-1,i+1+(chance(s.i,2)*3|0))].e,m=(a.y+far.y)/2,ry=(a.y-far.y)/2;if(ry<.6||m-ry>H)continue;
+    const x=lerp(a.x,far.x,.5),q=(a.w+far.w)/2,at=(chance(s.i,3)-.5)*1.5,r=.14+.3*chance(s.i,4);
+    wg.beginPath();for(let j=0;j<4;j++){const u=(chance(s.i,j+5)-.5)*1.3*r,v=(chance(s.i,j+9)-.5)*ry,z=.45+.5*chance(s.i,j+13);wg.moveTo(x+(at+u)*q+r*z*q,m+v);wg.ellipse(x+(at+u)*q,m+v,r*z*q,ry*z,0,0,7)}wg.fill()}
+  wg.setTransform(1,0,0,1,0,0);wg.globalCompositeOperation='source-in';wg.drawImage(sheet,0,0,w,h,0,0,w,h);
+  c.drawImage(wetC,0,top,W,H-top);c.globalCompositeOperation='lighter';c.globalAlpha=.55;c.drawImage(wetC,0,top,W,H-top);c.restore();
 }
 const booth=make(560,300,()=>{}),bg2=booth.getContext('2d');
 function placed(r,a,e,f,sc){ // the photograph that matches the angle a rival is seen from, and where it goes
@@ -2343,7 +2361,7 @@ function start(){audio();const lvl=+document.querySelector('[name=lvl]:checked')
   const manual=$('boxM').checked,k=+document.querySelector('[name=track]:checked').value;if(k!==course)choose(k);try{localStorage.setItem('corniche-box',manual?'m':'a')}catch{}document.body.classList.toggle('manual',manual);
   newRace(lvl,'race',manual);paused=false;dust.length=0;clearKeys();$('msg').textContent='';show();cv.focus()}
 function choose(k){ // the track picked in the menu, also shown behind it
-  const from=course;pick(k);if(from!==course)retune();$('track'+course).checked=true;$('intro').textContent=TRACKS[course].intro;if(road)stock(course); // before that, loading gets to it by itself
+  const from=course;pick(k);if(from!==course)retune();$('track'+course).checked=true;$('intro').textContent=TRACKS[course].intro;if(ready)stock(course); // before that, loading gets to it by itself
   try{localStorage.setItem('corniche-track',course)}catch{}
 }
 for(const e of document.querySelectorAll('[name=track]'))e.onchange=()=>{choose(+e.value);newRace(1,'demo')};
@@ -2419,7 +2437,7 @@ let fN=0,fT=0,prev=0,tuned=false,busy=true; // busy: still building models in th
 const STEPS=6;let level=0,held=null,lag=[],first=0,cap=1/48,rest=0;
 function lighten(n){
   held=held||{live,road,tone,field};level=n;
-  live=held.live&&n<1;rays=n<1?9:5;road=n<2?held.road:null;tone=n<3?held.tone:null;slab=n<3?4:16;field=n<5?held.field:null;
+  live=held.live&&n<1;rays=n<1?9:5;road=n<(course?3:2)?held.road:null;tone=n<(course?2:3)?held.tone:null;slab=n<3?4:16;field=n<5?held.field:null;
   const q=n<4?1:n<5?.85:.7;if(q!==qual){qual=q;size()}
   lag=[];rest=6;
 }
@@ -2437,11 +2455,11 @@ function tune(dt){
   if(busy&&(waited+=dt)<25){fN=fT=0;return} // loading hiccups say nothing about its speed
   fT+=dt;if(++fN<75&&(fT<1.6||fN<8))return;const avg=fT/fN;fN=fT=0;
   if(prev&&avg>prev*.93&&avg<1/27){qual=Math.min(1,qual/.8);if(qual===1&&avg<1/27)rays=9;tuned=true;size();return}
-  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else if(avg>1/45&&shed<SHED.length){if(!shed)full={smear,live,road,tone,field};prev=0;SHED[shed++]()} // then give up one effect at a time, the 3D trackside last
+  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else if(avg>1/34&&shed<SHED.length){if(!shed)full={smear,live,road,tone,field};prev=0;SHED[shed++]()} // then give up one effect at a time, the 3D trackside last
   else tuned=true;
 }
-let waited=0,shed=0,full=null;
-const SHED=[()=>{smear=null},()=>{live=false},()=>{road=null;slab=16},()=>{tone=null},()=>{field=null}];
+let waited=0,shed=0,full=null,ready=false; // ready: everything is built
+const dropRoad=()=>{road=null;slab=16},dropTone=()=>{tone=null},SHED=[()=>{smear=null},()=>{live=false},()=>course?dropTone():dropRoad(),()=>course?dropRoad():dropTone(),()=>{field=null}]; // the wet road is what makes the circuit, so it stays longer there
 function retune(){ // the other track is another load: start again with everything on
   if(phone){if(held)lighten(0);return}
   if(full){({smear,live,road,tone,field}=full);slab=4;full=null}shed=0;tuned=false;prev=fN=fT=0;if(qual<1){qual=1;rays=9;size()}
@@ -2467,7 +2485,7 @@ function begin(d){
   const jobs=[...[0,1,2,3,4,5].map(i=>()=>{flames[i]=flame(i)}),()=>{skin=paintMaps()},()=>{garage=openGarage()}],made=[];
   for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
   jobs.push(()=>{road=asphalt()},()=>{if(!phone)smear=openSmear()}); // motion blur is the dearest step, and a small screen hardly shows it
-  jobs.push(()=>{field=openField()},()=>stock(course));
+  jobs.push(()=>{field=openField()},()=>{ready=true;stock(course)});
   (function next(){const j=jobs.shift();busy=!!j||asked.includes(1);if(j)setTimeout(()=>{j();next()},20)})();
 }
 const hot=window.claude?.hot;
