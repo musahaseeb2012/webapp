@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Corniche Rush</title>
-<meta name="claude:search" content="Corniche Rush is an arcade car racing game played in the browser, in the style of classic OutRun racers. The player drives a green sports coupe against eleven rivals along a sunny Mediterranean coast road, or an endurance prototype round a floodlit Grand Prix circuit under neon cyberpunk storm clouds at night. Three laps with twelve gears, slipstreams and nitro. Works with keyboard or touch.">
+<meta name="claude:search" content="Corniche Rush is an arcade car racing game played in the browser, in the style of classic OutRun racers. The player drives a green sports coupe against eleven rivals along a sunny Mediterranean coast road, or an endurance prototype round a floodlit Grand Prix circuit under neon cyberpunk storm clouds at night. The circuit is wet, with puddles that mirror the sky and lamps. Three laps with twelve gears, slipstreams and nitro. Works with keyboard or touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Racing+Sans+One&family=Saira+Semi+Condensed:wght@500;700&display=swap">
 <style>
@@ -260,7 +260,7 @@ keep();
   for(let n=0;n<12;n++){const q=segs[Math.floor(mod(-900-n*620+340,LEN)/SEG)];q.box=n%2?.48:-.48}
   const L=segs.map((_,i)=>clamp(at(i*SEG).curve*.075,-.5,.5));
   segs.forEach((q,i)=>{let t=0;for(let j=-18;j<=18;j++)t+=L[mod(i+j,N)];q.line=t/37});
-  TRACKS.push({name:'Grand Prix',sign:'Grand Prix',crack:.3,dry:.05,intro:'Start last on the grid. Three laps of a packed Grand Prix circuit in a Group 1 prototype, against eleven rivals.'});keep();
+  TRACKS.push({name:'Grand Prix',sign:'Grand Prix',crack:.3,dry:-.035,intro:'Start last on the grid. Three laps of a packed Grand Prix circuit in a Group 1 prototype, against eleven rivals.'});keep();
   pick(0);seed=was;
 }
 
@@ -432,6 +432,7 @@ function boulder(v){
 let rocks=null;
 /* Road: drawn by a small WebGL pass over the asphalt. Without WebGL the road simply keeps its painted noise. */
 const DRY=.85,WET=.06; // roughness either side of the wet mask
+const GRAZE=1.35; // how the mirror on a soaked road grows towards low angles (Fresnel; pure water is 5; this camera sits high, so less looks right)
 const TN=1024; let road=null;
 function asphalt(){
   const cv=document.createElement('canvas'),gl=cv.getContext('webgl',{alpha:true,antialias:false,depth:false});if(!gl)return null;
@@ -450,8 +451,9 @@ function asphalt(){
   const P=gl.createProgram();
   for(const[type,src]of[[gl.VERTEX_SHADER,`attribute vec4 p;attribute vec2 q;varying vec2 w;varying vec2 e;
 void main(){gl_Position=vec4(p.xy*p.z,0.,p.z);w=q;e=vec2(p.w,p.z*1000.);}`],[gl.FRAGMENT_SHADER,`precision highp float;
-varying vec2 w;varying vec2 e;uniform sampler2D n,mask,sheet;uniform vec3 L,screen;uniform vec4 lap;uniform vec2 kind;uniform vec3 key; // lap: tile length, tiles per lap, two puddle sizes. kind: how cracked, how dry
+varying vec2 w;varying vec2 e;uniform sampler2D n,mask,sheet;uniform vec3 L,screen;uniform vec4 lap;uniform vec2 kind;uniform vec3 key;uniform float soak; // soak: 1 after rain, when the whole road is wet and not only its puddles. lap: tile length, tiles per lap, two puddle sizes. kind: how cracked, how dry
 vec4 look(float k){vec2 o=fract(sin(vec2(k,k+19.7)*12.9898)*4375.85);return texture2D(n,w/lap.x+o);}
+vec3 hot(vec2 q){vec3 s=texture2D(sheet,q).rgb;return s*(1.+9.*smoothstep(.93,1.,min(s.r,min(s.g,s.b))));} // the mirrored scene, with lamps at more than white
 float ggx(float c,float a){float q=c*c*(a*a-1.)+1.;return a*a/(3.14159*q*q);}
 void main(){
   // Two copies, each shifted at random every tile and faded out where it shifts, so no crack pattern comes round again
@@ -460,6 +462,7 @@ void main(){
   float far=1./(1.+e.y/7000.);
   // Water gathers in the low ground, and in the cracks first
   float m=texture2D(mask,w/lap.z).r*.55+texture2D(mask,w.yx/vec2(lap.w,5300.)).g*.45+t.a*.05-kind.y;
+  if(soak>.5)m+=(texture2D(mask,w/vec2(2100.,lap.z/4.)).g-.5)*.17+(texture2D(mask,w.yx/vec2(lap.w/8.,700.)).r-.5)*.08*far; // two finer octaves: ragged shores
   float wet=smoothstep(.55,.585,m),damp=smoothstep(.49,.56,m);
   float rough=mix(${fl(DRY)},${fl(WET)},wet);
   vec3 b=t.xyz*2.-1.;b.xy*=mix(kind.x,.035,wet); // standing water levels the surface
@@ -478,6 +481,19 @@ void main(){
   vec3 c=key*lit;
   if(key.b>.9){float pool=pow(.5+.5*cos(w.y*6.28318/${LAMPS*SEG}.),2.);lit=min(.9,lit+(.09+.15*pool)*(1.-wet*.7)*(1.-shade*.6));c=key*lit;} // the floodlights lie in pools along the road
   // Water is never quite still: nudge the lookup by the leftover slope, and smear it a little lengthways
+  if(soak>.5){
+    // Wet asphalt: water fills the puddles and leaves a thin film on the rest. How much it mirrors follows the angle of view:
+    // little when looking down at it, nearly everything when looking along it.
+    float graze=pow(1.-clamp(V.y,0.,1.),${fl(GRAZE)}),film=(1.-wet)*(.62+.38*damp)*(1.-t.a*.5);
+    vec2 o=at+N.xz*vec2(.30,.5);vec3 pool=vec3(0.),blur=vec3(0.);
+    for(int i=0;i<3;i++)pool+=hot(vec2(o.x,.5*clamp(o.y+(float(i)-1.)*.006,.004,.992)))/3.;
+    // The film is rough, so what it mirrors is drawn out towards the viewer: lamps become long streaks
+    float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))),sum=0.;
+    for(int i=0;i<${phone?6:10};i++){float k=(float(i)+j)/${phone?'6.':'10.'}*2.-1.,g=exp(-k*k*2.2);blur+=min(texture2D(sheet,vec2(o.x+k*(j-.5)*.012,.5*clamp(o.y+k*.21,.004,.992))).rgb,vec3(1.))*g;sum+=g;}
+    float mw=wet*(.20+.76*graze),mf=film*(.06+.80*graze);
+    vec3 up=pool*2.*mw+blur/sum*2.6*mf;float cover=mw+mf*.8;
+    up=min(up,vec3(.9));dark=1.-(1.-dark)*(1.-.58*film-.5*wet); // soaked tarmac is darker
+    gl_FragColor=vec4(up+c*(1.-cover),1.-(1.-dark)*(1.-cover)*(1.-lit));return;}
   vec2 q=at+N.xz*vec2(.35,.6);float dy=.006+rough*.05;vec3 below=vec3(0.);
   for(int i=0;i<3;i++)below+=texture2D(sheet,vec2(q.x,.5*clamp(q.y+(float(i)-1.)*dy,.004,.992))).rgb/3.;
   gl_FragColor=vec4(below*mir+c*(1.-mir),1.-(1.-dark)*(1.-mir)*(1.-lit));
@@ -493,7 +509,7 @@ void main(){
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
   const buf=new Float32Array(DRAW*36);gl.bufferData(gl.ARRAY_BUFFER,buf.byteLength,gl.DYNAMIC_DRAW);
   [['p',4,0],['q',2,16]].forEach(([k,n,o])=>{const l=gl.getAttribLocation(P,k);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,24,o)});
-  const uL=gl.getUniformLocation(P,'L'),uS=gl.getUniformLocation(P,'screen'),uP=gl.getUniformLocation(P,'lap'),uK=gl.getUniformLocation(P,'kind'),uC=gl.getUniformLocation(P,'key');
+  const uL=gl.getUniformLocation(P,'L'),uS=gl.getUniformLocation(P,'screen'),uP=gl.getUniformLocation(P,'lap'),uK=gl.getUniformLocation(P,'kind'),uC=gl.getUniformLocation(P,'key'),uW=gl.getUniformLocation(P,'soak');
   return(view,top,sheet)=>{
     if(gl.isContextLost())return;
     const w=Math.ceil(W*px),h=Math.ceil(H*px);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h)}
@@ -506,7 +522,7 @@ void main(){
       pt(x2-w2,y2,z2,-ROAD,g2);pt(x1+w1,y1,z1,ROAD,g1);pt(x2+w2,y2,z2,ROAD,g2)}
     gl.bufferSubData(gl.ARRAY_BUFFER,0,buf.subarray(0,n));
     gl.uniform3fv(uL,keyLight());gl.uniform3fv(uC,course?[.8,.88,1]:[1,.86,.6]); // towards the sun where it is drawn
-    gl.uniform3f(uS,w,h,top*px);const whole=n=>LEN/Math.round(LEN/n); // a whole number per lap, so there is no join at the start line
+    gl.uniform1f(uW,course);gl.uniform3f(uS,w,h,top*px);const whole=n=>LEN/Math.round(LEN/n); // a whole number per lap, so there is no join at the start line
     gl.uniform4f(uP,whole(4300),Math.round(LEN/4300),whole(9100),whole(5300));gl.uniform2f(uK,TRACKS[course].crack,TRACKS[course].dry);
     gl.activeTexture(gl.TEXTURE2);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet);
     gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,n/6);
@@ -1333,6 +1349,7 @@ const AMBIENT=.62, rnd2=i=>{i=Math.imul(i^i>>>9,0x5bd1e995);return((i^i>>>13)&10
 /* Floodlights. Every mast in view gets its glare here, unless something nearer hides it. */
 const GLARE=make(256,256,g=>{g.globalCompositeOperation='lighter';for(const[r,a]of[[128,'2a'],[60,'38'],[26,'90']]){const q=g.createRadialGradient(128,128,0,128,128,r);q.addColorStop(0,'#dfeaff'+a);q.addColorStop(.35,'#c4d8ff'+(parseInt(a,16)*.4|0).toString(16).padStart(2,'0'));q.addColorStop(1,'#a9c4ff00');g.fillStyle=q;g.fillRect(0,0,256,256)}
   const q=g.createLinearGradient(0,0,256,0);q.addColorStop(0,'#cfe0ff00');q.addColorStop(.5,'#cfe0ff40');q.addColorStop(1,'#cfe0ff00');g.fillStyle=q;g.fillRect(0,126.5,256,3)});
+const STREAK=make(32,256,g=>{const m=g.createImageData(32,256);for(let i=0;i<8192;i++){const x=((i&31)-15.5)/16,y=((i>>5)-128)/128;m.data.set([205,222,255,255*Math.exp(-x*x*5)*Math.max(0,1-y*y)**2],i*4)}g.putImageData(m,0,0)}); // a lamp drawn out by wet tarmac
 const MASTH=1050; // a mast's size: the lamps hang at 3.5 times this
 function lamps(view){
   c.globalCompositeOperation='lighter';
@@ -1707,6 +1724,9 @@ function reflectScene(view,frac,bySeg,h,top){
   flip(h);horizonMist(rg,h);let back=view.length-1;
   for(let i=view.length-1;i>=0;i--){
     const{s,a,e,n}=view[i];if(built[i]&&slab===4){rg.setTransform(k,0,0,k,0,-top*k);stand(rg,built[i],-1)}
+    if(course&&s.masts){rg.setTransform(k,0,0,k,0,-top*k);for(const x of s.masts){const X=a.x+a.w*x,z=a.s*U,Y=a.y+3.5*MASTH*z,q=MASTH*.85*z,r=clamp(q*2.6,U*.03,U*.4);if(X<-r||X>W+r)continue;
+      rg.fillStyle='#39405a';rg.fillRect(X-q*.05,a.y,Math.max(1,q*.1),Y-a.y);rg.globalCompositeOperation='lighter';rg.drawImage(GLARE,X-r,Y-r,r*2,r*2);{const t=(Y-a.y)*.62,b=Math.max(5,q*1.05);rg.drawImage(STREAK,X-b,Y-t,b*2,t*2);rg.globalAlpha=1}rg.globalCompositeOperation='source-over';
+      rg.fillStyle='#fff';rg.fillRect(X-Math.max(1.5,q*.48),Y-Math.max(1.5,q*.22),Math.max(3,q*.96),Math.max(3,q*.44))}}
     if((n-frac)*SEG<PZ*.55)continue;
     for(const o of s.items){const x=a.x+a.w*o.x;flip(a.y);hang(o.k==='rock'&&rocks?rocks[(s.i*7+(s.i>>3))%ROCKS][2]:look(o.k,s.i),x,a.y,o.w*a.s*U)}
     if(cans[s.i]!==undefined&&S.took[s.i]!==Math.floor((S.p.d-PZ+n*SEG)/LEN)){flip(a.y);hang(KIND.can[0],a.x+a.w*cans[s.i],a.y,300*a.s*U)}
