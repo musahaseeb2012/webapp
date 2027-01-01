@@ -19,7 +19,7 @@ const path = require('path'), { chromium, devices } = require('playwright');
   if (out) await page.screenshot({ path: path.join(out, `play-${track}${phone ? '-phone' : ''}.png`) });
   await page.evaluate(() => document.getElementById('bPause').click()); const a = await state(); await page.waitForTimeout(700); const b = await state(); ok('pause holds the race', a.d === b.d);
   await page.evaluate(() => document.getElementById('bResume').click()); await page.waitForTimeout(1500); ok('resume continues', (await state()).d !== b.d);
-  const drawn = await page.evaluate(async () => { const t = Date.now(); let n = 0, i = 0; while (!racing.S.p.fin && i < 40000 && Date.now() - t < 25000) { for (let k = 0; k < 900 && !racing.S.p.fin; k++, i++) racing.step(1 / 60, racing.pilot()); racing.draw(1 / 60); n++; await new Promise(r => setTimeout(r)); } return { n, i }; });
+  const drawn = await page.evaluate(async () => { const t = Date.now(); let n = 0, i = 0; while (!racing.S.p.fin && i < 40000 && Date.now() - t < 90000) { for (let k = 0; k < 900 && !racing.S.p.fin; k++, i++) racing.step(1 / 60, racing.pilot()); racing.draw(1 / 60); n++; await new Promise(r => setTimeout(r)); } return { n, i }; });
   s = await state(); ok(`three laps to the flag (${s.laps} laps, ${Math.round(drawn.i / 60)} s of racing, ${drawn.n} pictures)`, s.fin && s.laps === 3);
   await page.evaluate(() => { for (let i = 0; i < 1200 && document.getElementById('done').hidden; i++) racing.step(1 / 60); }); await page.waitForFunction(() => !document.getElementById('done').hidden); ok('results appear', true);
   await page.evaluate(() => document.getElementById('bAgain').click()); s = await state(); ok('race again', s.mode === 'race' && !s.fin && s.laps === 0);

@@ -100,3 +100,23 @@ The little burnt white that is new is the face of the floodlights, which used to
 Cost: two more draw calls on the circuit (41 to 43) and one on the coast (7 to 8); triangles are unchanged. Fastest time per
 picture in software rendering, old and new in turn on the same machine: circuit 564 to 689 ms (+22%), coast 357 to 374 ms (+5%).
 That is worst case, as every pixel is worked out by the processor. No real graphics card has been measured.
+
+## The circuit as a venue, 1 January 2027
+
+![Before, left, and after](venue-before-after.jpg)
+
+![Six places round the lap](venue-tour.jpg)
+
+Measured in the same frozen scenes at 1280 x 720 (`tools/graphics-check.js`, scenes 0, 4 and 8):
+
+| | Before | After |
+|---|---|---|
+| Draw calls, whole picture | 43 / 43 / 43 | 68 / 70 / 66 |
+| Triangles, whole picture | 1,264,713 / 1,337,133 / 1,229,565 | 1,319,963 / 1,399,989 / 1,283,637 |
+| Fastest picture, software rendering | 693 ms | 869 ms (+25%) |
+| Coast road | 8 calls, 328,649 triangles | the same, and the picture is identical |
+
+The extra calls are the new kinds of object: one call for each version of a model in view, however many copies. Photographs were
+taken from 30 places round the 2,424-segment lap and from beside the barriers, without WebGL errors. Times are worst case, as the
+processor works out every pixel; no real graphics card has been measured. Triangles hardly rise because far stands, barriers and
+people use simpler versions.
