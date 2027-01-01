@@ -120,3 +120,25 @@ The extra calls are the new kinds of object: one call for each version of a mode
 taken from 30 places round the 2,424-segment lap and from beside the barriers, without WebGL errors. Times are worst case, as the
 processor works out every pixel; no real graphics card has been measured. Triangles hardly rise because far stands, barriers and
 people use simpler versions.
+
+## A real sky and real floodlights, 1 January 2027
+
+![Before, left, and after](sky-before-after.jpg)
+
+![Six places round the lap](sky-tour.jpg)
+
+The sky, its reflections and its light now come from one HDRI (Ingwe Beach Dusk, 8K, CC0), and the floodlights from the places
+where the masts stand. Same frozen scenes at 1280 x 720 (scenes 0, 4 and 8):
+
+| | Before | After |
+|---|---|---|
+| Draw calls, whole picture | 68 / 70 / 66 | 68 / 70 / 66 |
+| Triangles, whole picture | 1,319,963 / 1,399,989 / 1,283,637 | 1,315,159 / 1,389,541 / 1,284,937 |
+| Fastest picture, software rendering | 942 ms | 962 ms (+2%) |
+| Size of racing.html | 642,535 bytes | 573,883 bytes |
+| Coast road, scene 2 | 8 calls, 328,649 triangles | the same, and the picture is identical |
+
+The masts stand twice as far apart as before, which saves triangles and lets the light fall off between them. Limits: the grid
+holds one direction of light per place, so stands and barriers are shaded by the roofs but cast no sharp shadows; only cars,
+posts and signs do. Without WebGL 2 the circuit still has the new sky, with the older painted stands. No real graphics card has
+been measured.
