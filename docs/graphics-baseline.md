@@ -214,3 +214,22 @@ Real graphics cards are unmeasured.
 
 Limits: the red light falls on the road only, not on other cars or the barriers. The roof strips light the seats through the
 light grid, not as separate lamps with shadows. Puddles do not mirror the strips.
+
+## Overhaul, stage 5: trees, 1 January 2027
+
+`docs/stage5-before-after.jpg`: same places and settings at 1280 x 720, Ultra, before (left) and after (right). Checkpoint before the
+work: the last commit of stage 4. The cones and balls that stood for trees are replaced by four scanned trees. Every leaf piece is
+geometry with a fixed place and angle; none turns to face the camera. The coast road's picture is identical.
+
+| scene | draw calls before | after | triangles before | after |
+|---|---|---|---|---|
+| 0 | 73 | 81 | 1,739,605 | 5,409,612 |
+| 4 | 75 | 83 | 1,811,095 | 5,112,860 |
+| 8 | 67 | 75 | 1,637,731 | 3,624,274 |
+
+Time per picture at 960 x 600, software rendering, measured before the last fix to the leaf edges: 1,518 ms now and 1,403 ms before on
+Ultra; 108 ms and 130 ms on the lowest step. Real graphics cards are unmeasured, and three times the triangles may cost more there.
+
+Limits: a leaf piece is flat and carries several leaves in its picture. The trees are 1.7 to 2 times as tall as the old shapes, in the same places. Their
+size relative to each other is a choice: the smallest model is enlarged. Shadows use the second version of each tree and do not move
+with the wind. Puddles do not mirror trees, as before. The fine checkered dots near bright lamps in moving pictures were there before.

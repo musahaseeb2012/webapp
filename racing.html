@@ -2509,6 +2509,12 @@ const BAY=6, SEATS=10, TREAD=176.5;
 const TERRACE={ // rows of seats: where the first stands, how high, how much each rises
   roof:[{x:4120,h:270,rise:120,n:14}],open:[{x:4120,h:250,rise:100,n:11}],
   tier:[{x:4120,h:270,rise:110,n:9},{x:5179,h:1910,rise:140,n:9}]};
+/* Trees are scanned models, rebuilt by tools/trees.py and kept in racing-trees.js: a trunk and limbs with their own bark, and
+   thousands of fronds, leafy twigs or needle sprigs, each a leaf piece in its own place. Every kind has four versions. In one
+   further away the leaves are fewer and larger; the last is for slow devices only. Size 1 is one unit tall. */
+const TREES=['jaca','leafy','firA','firB'],TREELEAVES=[1,.36,.11,.03],TREECUT=[70,118,DRAW,DRAW];
+const tree=(tall,w,x,h)=>{ // from the size of the plain shape that used to stand here: [which, height, width over height]
+  if(tall)return[h<.55?'firA':'firB',w*(4.7+h),.62];return Math.abs(x)>5&&h<.7?['jaca',w*1.9,1.3]:['leafy',w*1.7,.95]};
 function fieldModels(){
   let out;const model=f=>{out=[];f();return new Float32Array(out)};
   const face=(p,n,part)=>{for(const i of[0,1,2,0,2,3])out.push(...p[i],...n[i],part)};
@@ -2623,12 +2629,13 @@ function fieldModels(){
   const tent=model(()=>{const X=5000;for(const x of[0,900])for(const z of[0,.5,1])block(X+x,330,z,16,660,.012,PART.white);for(let i=0;i<2;i++){const z0=i*.5,z1=z0+.5,zm=z0+.25,T=[X+450,1130,zm],C=[[X,640,z0],[X+900,640,z0],[X+900,640,z1],[X,640,z1]];for(let j=0;j<4;j++){const a=C[j],b=C[(j+1)%4],n=[[0,.6,-.8],[.8,.6,0],[0,.6,.8],[-.8,.6,0]][j];face([a,T,T,b],[n,n,n,n],PART.canvas)}}long(X,560,X,650,PART.paint,1);long(X+900,0,X+900,640,PART.canvas,1)});
   const truck=model(()=>{const X=5600;block(X+330,640,.52,660,830,.9,PART.paint);block(X+330,1062,.52,670,16,.92,PART.white);block(X+330,190,.52,560,70,.8,PART.dark);for(const z of[.18,.28,.8])block(X+20,110,z,60,210,.075,PART.tyre);long(X-4,300,X-4,570,PART.led,2,.1,.95);block(X+330,500,.02,620,620,.1,PART.white)});
   const hut=model(()=>{block(4260,230,.5,360,460,.5,PART.white);block(4260,640,.5,380,60,.56,PART.dark);long(4078,330,4078,540,PART.glass,1,.28,.72);block(4260,690,.5,470,40,.7,PART.paint);block(4050,300,.16,60,90,.06,PART.crate)});
-  return{person:[person(8,5),person(5,3),far],flag:[flag],pole:[pole],umbrella:[umbrella],cypress:[cypress(11,11),cypress(6,5)],pine:[pine(10,true),pine(6)],mast:[mast(8,true),mast(4)],post:[post],cables:[cables],
+  const fit=(m,k)=>m.map((v,i)=>i%7<3?v*k:v),round1=[fit(pine(6),1/.95)],tall1=[fit(cypress(6,5),1/3)]; // plain shapes, until the scanned trees have arrived
+  return{jaca:round1,leafy:round1,firA:tall1,firB:tall1,person:[person(8,5),person(5,3),far],flag:[flag],pole:[pole],umbrella:[umbrella],mast:[mast(8,true),mast(4)],post:[post],cables:[cables],
     ...Object.fromEntries(['roof','open','tier'].flatMap(k=>[[k,[stand(k,0),stand(k,1)]],[k+'Aisle',[stand(k,0,true),stand(k,1,true)]],[k+'End',[standEnd(k)]]])),
     bank:[bank],garage:[garage(true)],closed:[garage(false)],garageEnd:[garageEnd],control:[control],concrete:[concrete],plain:[plain],armco:[armco(true),armco(false)],tyres:[tyres(9),tyres(4)],
     grass:[verge(PART.grass)],grassKerb:[verge(PART.grass,true)],gravelKerb:[verge(PART.gravel,true)],tar:[verge(PART.asphalt)],tarKerb:[verge(PART.asphalt,true)],pitlane:[verge(PART.pitlane)],outer:[field2],apron:[apron],billboard:[billboard],screen:[screen],bridge:[bridge],tent:[tent],truck:[truck],hut:[hut],mesh:[mesh]};
 }
-const LOD={person:[12,36,DRAW],flag:[70],pole:[DRAW],umbrella:[90],cypress:[36,DRAW],pine:[36,DRAW],mast:[60,DRAW],post:[110],cables:[75],roof:[38,DRAW],open:[38,DRAW],tier:[38,DRAW],armco:[30,DRAW],tyres:[24,DRAW],mesh:[120]}; // in segments: how far away each version of a model is used. Anything else: always the one it has
+const LOD={person:[12,36,DRAW],flag:[70],pole:[DRAW],umbrella:[90],mast:[60,DRAW],post:[110],cables:[75],roof:[38,DRAW],open:[38,DRAW],tier:[38,DRAW],armco:[30,DRAW],tyres:[24,DRAW],mesh:[120]}; // in segments: how far away each version of a model is used. Anything else: always the one it has
 const clothes=(fan)=>{ // one person's colour: no two are quite alike
   const r=rnd(),j=()=>.82+rnd()*.36;let c;
   if(fan&&r<.34)c=fan.map(v=>lerp(v,70,.25));else if(r<.64)c=[34,36,42];else if(r<.72)c=[38,52,84];else if(r<.78)c=[120,124,130];else if(r<.85)c=[206,204,198];else if(r<.89)c=[92,98,72];else if(r<.93)c=[122,84,58];else c=hue(rnd(),.3+rnd()*.45,.3+rnd()*.5);
@@ -2637,7 +2644,7 @@ const hue=(h,s,v)=>[5,3,1].map(n=>{const k=(n+h*6)%6;return 255*v*(1-s*Math.max(
 const SEATING=[[36,70,128],[150,32,30],[46,96,84],[70,76,84],[176,120,34],[62,44,92],[28,104,140],[132,138,142]]; // seats and trim, stand by stand
 function plant(){ // one lap of copies: [place along the track, across, up, size, colour, shade, turn, chance x3]
   const put={},was=seed;seed=90210;
-  const hex=h=>{const n=parseInt(h.slice(1),16);return[n>>16,n>>8&255,n&255]},crew=TEAMS.map(hex),GREEN=[[58,92,52],[70,104,50],[50,82,50],[84,108,58],[64,84,42]];
+  const hex=h=>{const n=parseInt(h.slice(1),16);return[n>>16,n>>8&255,n&255]},crew=TEAMS.map(hex),GREEN=[[58,92,52],[70,104,50],[50,82,50],[84,108,58],[64,84,42]],leafTint=c=>c.map((v,q)=>62+64*v/[65,94,50][q]); // a tint on the leaves' own colour; 128 leaves it as it is
   const add=(k,at,x,h,size,col,shade,yaw)=>(put[k]=put[k]||[]).push([mod(at,N),x,h,size,...col,clamp(shade,0,1)*255,mod(yaw/(Math.PI*2),1)*255,rnd()*255,rnd()*255,rnd()*255]);
   const body=(at,x,h,size,col,shade,yaw,up)=>add('person',at,x,h,size,col,(up?128+shade*127:shade*127)/255,yaw); // shade and whether they stand share a byte
   const inside=new Uint8Array(N*2);for(const t of turns)for(let i=t.a-30;i<=t.b+20;i++)inside[mod(i,N)*2+(t.c>0?1:0)]=1;
@@ -2676,10 +2683,10 @@ function plant(){ // one lap of copies: [place along the track, across, up, size
   segs.forEach((q,i)=>{q.trees=[];
     for(const side of[0,1]){const d=side?1:-1,o=q.stand[side],lit=side?1:.86;
       for(let j=0;j<2;j++){const out=(o?SHAPE[o.k].x1+.9:4.2)+rnd()*rnd()*6;if(rnd()>(inside[i*2+side]?.1:.7))continue; // thinner inside the turns, so the road ahead stays in sight
-        const tall=rnd()<.3,w=tall?430+rnd()*330:1250+rnd()*900;q.trees.push([d*out,w,tall?3:.93]);add(tall?'cypress':'pine',i+rnd(),d*out,0,w,GREEN[rnd()*5|0].map(v=>v*(.8+rnd()*.4)),lit,rnd()*6.28)}
+        const tall=rnd()<.3,w=tall?430+rnd()*330:1250+rnd()*900;const[k,h,wide]=tree(tall,w,d*out,rnd2(i*37+side*11+j*5+3));q.trees.push([d*out,h*wide,1/wide]);add(k,i+rnd(),d*out,0,h,leafTint(GREEN[rnd()*5|0].map(v=>v*(.8+rnd()*.4))),lit,rnd()*6.28)}
       if((i+side*LAMPS)%(LAMPS*2)===0&&o?.k!=='tier'&&(!inside[i*2+side]||i%(LAMPS*4)<LAMPS)){const x=d*(o?(SHAPE[o.k].deep||SHAPE[o.k].x1)+.12:2.35);(q.masts=q.masts||[]).push(x);add('mast',i,x,0,MASTH,[128,134,140],1,d*-.22)}
     }
-    for(const o of q.items)if(o.k.startsWith('flag'))add('pole',i,Math.sign(o.x)*2.04,0,1500,crew[rnd()*8|0],1,0);else if(GROWS[o.k]&&o.k!=='mast'&&o.k!=='screen'&&Math.abs(o.x)>3.6)add(o.k,i,o.x,0,o.w*(o.k==='cypress'?.9:1),GREEN[rnd()*5|0],o.x<0?.88:1,rnd()*6.28);
+    for(const o of q.items)if(o.k.startsWith('flag'))add('pole',i,Math.sign(o.x)*2.04,0,1500,crew[rnd()*8|0],1,0);else if(GROWS[o.k]&&o.k!=='mast'&&o.k!=='screen'&&Math.abs(o.x)>3.6){const[k,h]=tree(o.k==='cypress',o.w*(o.k==='cypress'?.9:1),o.x,rnd2(i*53+7));add(k,i,o.x,0,h,leafTint(GREEN[rnd()*5|0]),o.x<0?.88:1,rnd()*6.28)}
   });
   for(const f of[.17,.43,.69]){let i=Math.round(N*f);while([-14,-7,0,7].some(k=>Math.abs(segs[mod(i+k,N)].curve)>.6))i++;segs[mod(i,N)].bridge=true;add('bridge',i,1,0,2,[30,60,110],1,0)}
   segs[2].bridge=true;add('bridge',2,1,0,2,[30,60,0],1,0); // over the line, with the race's own name
@@ -2713,6 +2720,7 @@ function openField(){
 vec4 fromLamp(vec3 w){vec2 g=toLamp(vec2(w.z-lampAt.y,w.y-LAMPH)*270.,sign(lampAt.y));float l=laps*${SEG}.,a=(w.x-lampAt.x)*270.;a-=l*round(a/l);
   return vec4(a/CASTX,g.y/CASTY,(2.*CASTF*(g.x-CASTN)/(CASTF-CASTN)-g.x),g.x);}
 layout(location=0)in vec3 a;layout(location=1)in vec3 b;layout(location=2)in float part;
+layout(location=6)in vec2 uv;out vec2 T;
 layout(location=3)in vec4 where_;layout(location=4)in vec4 tint;layout(location=5)in vec4 own;
 uniform float t,cheer,mine;uniform int kind;
 out vec3 N,C,P,Q,W3,E;out vec4 look;out float hide;flat out float id;flat out vec3 luck;
@@ -2745,6 +2753,7 @@ void main(){
   if(part==${PART.cloth}.){float w=p.x*7.-t*9.+own.y*6.;p.z+=sin(w)*.1*p.x*1.6;p.y+=cos(w*.7)*.03*p.x;n=normalize(vec3(-cos(w)*.7,0.,-1.));}
   if(kind==1){float g=sin(t*2.6+own.y*6.28)*.32;p.xy=vec2(p.x*cos(g)-p.y*sin(g),p.x*sin(g)+p.y*cos(g));}
   if(kind==4&&part==${PART.leaf}.)p.x+=.012*sin(t*1.3+own.y*6.28)*p.y;
+  T=uv;if(kind==8&&t>0.){float w=own.y*6.28;p.x+=(.011*sin(t*1.1+w)+.005*sin(t*2.3+w*3.))*p.y*p.y;if(part>54.5)p+=.0035*sin(vec3(3.1,2.7,3.7)*t+p.zxy*47.+w);} // the trunk leans in the wind, leaves tremble
   P=p*3.+own.y*40.;
   if(kind==6){at+=p.z;p.z=0.;p.x*=cos(turn);n=vec3(-sign(where_.y),0.,0.);} // cables follow the bends
   else if(kind==7){float s=sign(where_.y),z;p.x*=s;n.x*=s;at+=p.z*big;vec4 r=road(at,z);vec3 q=vec3(r.x+p.x-pan,r.y+p.y+where_.z,z); // a piece of the kit: every corner finds its own place on the road
@@ -2847,6 +2856,7 @@ vec4 stuff(vec3 n){
   vec3 f0=mix(vec3(.04),c,metal),F=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.),env=r.y<0.?mix(vec3(.05),skySeen(vec3(r.x,.02,r.z),rough),smoothstep(-.3,0.,r.y)):skySeen(r,rough);env+=key*g.w*.05;
   return vec4(c*(1.-metal)*lit*shade+env*F*mix(.5,1.,shade)*foot+f0*key*(glint(n,v,gd,rough)*gl2*.75+glint(n,v,ge,rough)*max(g.w-gl2,0.)*.6)*shade+glow,1.);
 }
+in vec2 T;uniform sampler2DArray pics;uniform float soften; // soften: 1 where leaves' edges can cover part of a pixel
 void main(){
   if(size.y-gl_FragCoord.y>hide*thrift.x)discard; // behind the crest of a hill
   if(id<-.5){vec4 g=lamps3(W3);const vec3 Y=vec3(0,1,0);vec3 a=skyOn(Y);vec4 s=shaded(W3,Y,Y,g);vec3 q=a+flooded(Y,s);beam=0.;rest=g;q/=a+flooded(Y,g);o=vec4(0.,0.,0.,1.-pow(clamp(dot(q,vec3(.3333)),0.,1.),1./2.2));return;}
@@ -2857,6 +2867,13 @@ void main(){
   vec3 air3=toLin(mix(fog0,fog1,g))+key*.022*min(lamps3(W3).w,2.); // haze, a little brighter where the lamps shine through it
   if(id==${PART.mesh}.){ // chain link: wires while they can be told apart, a grey veil beyond
     vec2 q=vec2(W3.x+W3.y,W3.x-W3.y)/.085,w=fwidth(q),l=1.-smoothstep(vec2(.035),vec2(.035)+w*.9,abs(fract(q)-.5));float nv=abs(dot(n,normalize(E)));cover=mix(max(l.x,l.y)*.85,clamp(.05/max(nv,.12),.08,.34),smoothstep(.25,.9,max(w.x,w.y)));c=vec3(.34,.35,.36)*(up*.5+.5);o=vec4(store(mix(c,air3,f)),1.)*cover;return;}
+  if(id>50.5){ // trees: bark and leaves. The length of the normal says how open to the air this leaf is
+    bool leafy=id>54.5;vec4 x=texture(pics,vec3(T,id-51.));float open=clamp(length(N),0.,1.);
+    if(leafy){vec2 q=T*float(textureSize(pics,0).x),a=dFdx(q),b=dFdy(q);float lod=max(0.,.5*log2(max(max(dot(a,a),dot(b,b)),1e-6)));cover=(x.a*(1.+lod*.22)-.45)/max(fwidth(x.a),.08)+.5;if(cover<mix(.5,.08,soften))discard;cover=mix(1.,min(cover,1.),soften);}
+    vec4 g5=shaded(W3,n,n,lamps3(W3));vec3 ln=normalize(g5.xyz+1e-4),v3=normalize(E);float back=leafy?pow(max(dot(-n,ln),0.),1.5)*.35:0.;
+    vec3 c5=toLin(x.rgb)*toLin(C)*(id>56.5?9.:leafy?4.6:3.);float spill=.16*smoothstep(60.,18.,abs(W3.z))*(.65-.35*n.y)+.05;vec3 lit5=(skyOn(n)*open*1.6+key*spill*open*(.6-.4*sign(W3.z)*n.z)+flooded(n,g5)*mix(.35,1.,open)+key*vec3(.8,1.,.35)*back*g5.w*open)*shade;
+    c5=c5*lit5+key*glint(n,v3,ln,leafy?.42:.6)*length(g5.xyz)*.03*open; // wet leaves catch the lamps
+    o=vec4(store(mix(c5,air3,f)),1.)*cover;return;}
   if(id>19.5){o=vec4(store(mix(stuff(n).rgb,air3,f)),1.);return;}
   float k1=fract(v*17.3+luck.x*5.),k2=fract(v*53.7+luck.y*3.);vec3 skin=mix(mix(vec3(.93,.74,.60),vec3(.76,.52,.36),smoothstep(.1,.55,v)),vec3(.38,.25,.17),smoothstep(.6,1.,v));
   if(id==1.){c=skin;if(Q.z>.06){float e=length(vec2(abs(Q.x)-.045,Q.y-.85)/vec2(.022,.016));c*=mix(.45,1.,smoothstep(.7,1.3,e));if(k2<.14)c=mix(c,vec3(.05),step(abs(Q.y-.85),.028));}} // some wear dark glasses
@@ -2881,7 +2898,7 @@ void main(){
   o=vec4(store(mix(c,air3,f)),1.);
 }`;
   const program=(v,f)=>{const p=gl.createProgram();for(const[k,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const o=gl.createShader(k);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(p,o)}
-    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.warn(gl.getProgramInfoLog(p));return null}const u={};for(const k of['way','cam','lens','size','pan','t','cheer','mine','kind','L','sunx','up','fog0','fog1','key','mats','relief','signs','dusk','dusks','grid','pano','sh','swing','laps','thrift','deep','pic','ao','reach','lampAt','lampS','castD','post','posts','lampK'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
+    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.warn(gl.getProgramInfoLog(p));return null}const u={};for(const k of['way','cam','lens','size','pan','t','cheer','mine','kind','L','sunx','up','fog0','fog1','key','mats','relief','signs','dusk','dusks','grid','pano','sh','swing','laps','thrift','deep','pic','ao','reach','lampAt','lampS','castD','post','posts','lampK','pics','soften'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
   // All models in one buffer: corners used more than once are stored once, and triangles without area are dropped
   const bank=models=>{const V=[],I=[],seen=new Map();
     const shape=m=>{const s=I.length;for(let o=0;o<m.length;o+=21){const P=[0,7,14].map(k=>[m[o+k],m[o+k+1],m[o+k+2]]),a=P[1].map((v,i)=>v-P[0][i]),b=P[2].map((v,i)=>v-P[0][i]);
@@ -2892,7 +2909,7 @@ void main(){
   const main3=program(VS,FS);if(!main3)return null;
   const was=course;pick(1);const{put}=plant(),{V,I,out:shapes}=bank(fieldModels()),lap=N,sorts=[];
   // kind: how the shader moves it. wide, tall: how far a copy of size 1 can reach sideways and up, swaying and waving included
-  const PIECE={kind:7},KINDS={person:{kind:0,wide:.85,tall:2.6},umbrella:{kind:3,wide:.9,tall:2},pole:{kind:3,wide:.4,tall:1.1},flag:{kind:1,wide:1.5,tall:1.8},mast:{kind:2,wide:.55,tall:3.8},post:{kind:3,wide:.25,tall:1.1},cypress:{kind:4,wide:.6,tall:3.1},pine:{kind:4,wide:.75,tall:1.1},cables:{kind:6,wide:.2,tall:1.1}};let copies=0;
+  const PIECE={kind:7},KINDS={person:{kind:0,wide:.85,tall:2.6},umbrella:{kind:3,wide:.9,tall:2},pole:{kind:3,wide:.4,tall:1.1},flag:{kind:1,wide:1.5,tall:1.8},mast:{kind:2,wide:.55,tall:3.8},post:{kind:3,wide:.25,tall:1.1},jaca:{kind:4,wide:.72,tall:1.05},leafy:{kind:4,wide:.72,tall:1.05},firA:{kind:4,wide:.36,tall:1.05},firB:{kind:4,wide:.36,tall:1.05},cables:{kind:6,wide:.2,tall:1.1}};let copies=0;
   for(const[k,list]of Object.entries(put)){
     const q=KINDS[k]||PIECE,cell=v=>Math.min(lap-1,Math.floor(v[0]))*2+(v[1]>0?1:0),from=new Uint32Array(lap*2+1),box=new Float32Array(lap*8);
     for(let i=0;i<lap*2;i++)box.set([1e9,-1e9,0,-1e9],i*4); // per cell: nearest and farthest across, reach, top
@@ -2920,10 +2937,33 @@ void main(){
   const stacks=[stack(1,'#898989'),stack(2,'#8080b0')];let dressed=false;
   const sheet2=gl.createTexture();gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,sheet2);const print=()=>{gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,sheet2);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,signSheet());gl.generateMipmap(gl.TEXTURE_2D);soften(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0)};print();document.fonts?.ready.then(print);
   const duskT=gl.createTexture();gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,duskT);for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b);gl.activeTexture(gl.TEXTURE0);
+  const picT=gl.createTexture(),PICS3=phone?512:1024;gl.activeTexture(gl.TEXTURE12);gl.bindTexture(gl.TEXTURE_2D_ARRAY,picT);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,phone?10:11,gl.RGBA8,PICS3,PICS3,7);soften(gl.TEXTURE_2D_ARRAY);gl.activeTexture(gl.TEXTURE0);
+  const growTrees=async()=>{ // unpacks the scanned trees and puts them in the place of the plain shapes
+    await new Promise((ok,no)=>{const s=document.createElement('script');s.src='racing-trees.js';s.onload=ok;s.onerror=()=>no('racing-trees.js is missing');document.head.append(s);setTimeout(no,25000)});
+    const Q=window.TREES;delete window.TREES;const raw=await new Response(new Blob([Uint8Array.from(atob(Q.data),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+    for(const[i,src]of Q.layers.entries()){const m=new Image();m.src=src;await m.decode();const bmp=await createImageBitmap(m,{resizeWidth:PICS3,resizeHeight:PICS3,resizeQuality:'high',premultiplyAlpha:'none'});gl.activeTexture(gl.TEXTURE12);gl.bindTexture(gl.TEXTURE_2D_ARRAY,picT);gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,PICS3,PICS3,1,gl.RGBA,gl.UNSIGNED_BYTE,bmp);gl.activeTexture(gl.TEXTURE0)} // the game draws on while this waits
+    gl.activeTexture(gl.TEXTURE12);gl.bindTexture(gl.TEXTURE_2D_ARRAY,picT);gl.generateMipmap(gl.TEXTURE_2D_ARRAY);gl.activeTexture(gl.TEXTURE0);
+    const V=[],I=[],made=[],K=1/24000;let nv=0,at=0;const put=(p,n,l,u,v)=>{V.push(p[0],p[1],p[2],n[0],n[1],n[2],51+l,u,v);return nv++};
+    Q.trees.forEach((T,k)=>{const d=new DataView(raw,at,Q.sizes[k]),n=T.leaves;at+=Q.sizes[k];const list=[];
+      const corner=(i,j)=>[0,1,2].map(o=>d.getInt16((i*9+j*3+o)*2,true)*K);let mid=[0,0,0];
+      for(let i=0;i<n;i++){const A=corner(i,0),B=corner(i,1),C=corner(i,2),M=B.map((v,o)=>(v+C[o])/2);list.push([A,B,C,M]);M.forEach((v,o)=>mid[o]+=v/n)}
+      mid[1]*=.82;let o=n*20;const out=[];
+      T.wood.forEach((parts,l)=>{const s=I.length;
+        for(const[nV,nI]of parts){const base=nv;for(let i=0;i<nV;i++){const q=o+i*10;put([0,2,4].map(j=>d.getInt16(q+j,true)*K),[0,1,2].map(j=>d.getInt8(o+nV*10+i*3+j)/127*.9),d.getUint8(o+nV*13+i),d.getInt16(q+6,true)/1024,d.getInt16(q+8,true)/1024)}o+=nV*14;for(let i=0;i<nI;i++,o+=2)I.push(base+d.getUint16(o,true))}
+        const m=Math.ceil(n*TREELEAVES[l]),big=l?Math.sqrt(1/TREELEAVES[l])*[1,.95,.9,.9][l]:1;
+        for(let i=0;i<m;i++){const[A0,B0,C0,M]=list[i],q=v=>v.map((x,o)=>M[o]+(x-M[o])*big),A=q(A0),B=q(B0),C=q(C0),D=B.map((v,o)=>v+C[o]-A[o]),p=Q.pics[d.getUint8(n*18+i)],open=.3+.7*d.getUint8(n*19+i)/255;
+          const e=B.map((v,o)=>v-A[o]),f=C.map((v,o)=>v-A[o]);let g=[e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]],R=M.map((v,o)=>v-mid[o]);const un=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l)};g=un(g);R=un(R);const s=g[0]*R[0]+g[1]*R[1]+g[2]*R[2]<0?-1:1,N=un(R.map((v,o)=>v*.7+g[o]*s*.55+(o===1?.15:0))).map(v=>v*open);
+          const a=put(A,N,p[0],p[1],p[2]),b=put(B,N,p[0],p[3],p[2]),c2=put(C,N,p[0],p[1],p[4]),d2=put(D,N,p[0],p[3],p[4]);I.push(a,c2,b,b,c2,d2)}
+        out.push({s:s*4,n:I.length-s})});made.push(out)});
+    const va=gl.createVertexArray();gl.bindVertexArray(va);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.STATIC_DRAW);for(const[l,n,o]of[[0,3,0],[1,3,12],[2,1,24],[6,2,28]]){gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,36,o)}
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(I),gl.STATIC_DRAW);for(const i of[3,4,5]){gl.enableVertexAttribArray(i);gl.vertexAttribDivisor(i,1)}gl.bindVertexArray(null);
+    for(const s of sorts){const k=TREES.indexOf(s.name);if(k>=0){s.shapes=made[k].map(m=>({...m,va}));s.cut=TREECUT;s.kind=8}}
+    for(const s of kept.values())slots.push(s);kept.clear();stats.trees=made.map(m=>m.map(q=>q.n/3))}; // and their shadows are drawn anew
   (async()=>{try{await new Promise((ok,no)=>{const s=document.createElement('script');s.src='racing-track.js';s.onload=ok;s.onerror=no;document.head.append(s);setTimeout(no,25000)});
+      const grown=growTrees().catch(e=>console.warn('trees',e));
       for(const[i,k]of['colour','relief'].entries()){const m=new Image();m.src=window.TRACKMATS[k];await m.decode();const q=make(MATS,MATS,()=>{}),g=q.getContext('2d',{willReadFrequently:true});gl.activeTexture(gl.TEXTURE1+i);gl.bindTexture(gl.TEXTURE_2D_ARRAY,stacks[i]);
         for(let j=0;j<MATN;j++){g.drawImage(m,0,-j*MATS);gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,j,MATS,MATS,1,gl.RGBA,gl.UNSIGNED_BYTE,q)}gl.generateMipmap(gl.TEXTURE_2D_ARRAY);gl.activeTexture(gl.TEXTURE0)}
-      if(!road?.wet)delete window.TRACKMATS}catch(e){}dressed=true})(); // without the file everything keeps its plain paint
+      if(!road?.wet)delete window.TRACKMATS;await grown}catch(e){}dressed=true})(); // without the file everything keeps its plain paint
   gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   const castT=gl.createTexture(),castF=gl.createFramebuffer(),castB=gl.createBuffer(),kept=new Map(),slots=Array.from({length:CASTS},(_,i)=>i),NOCAST=/^(mesh|cables|flag|pole|mast|grass|tar|gravel|outer|apron|pitlane)/;
   gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D_ARRAY,castT);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.DEPTH_COMPONENT24,CASTPX,CASTPX,CASTS);
@@ -2931,16 +2971,17 @@ void main(){
   for(const[unit,cmp]of[[7,1],[8,0]]){const q=gl.createSampler();for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,cmp?gl.LINEAR:gl.NEAREST],[gl.TEXTURE_MAG_FILTER,cmp?gl.LINEAR:gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.samplerParameteri(q,a,b);
     if(cmp){gl.samplerParameteri(q,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);gl.samplerParameteri(q,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL)}gl.bindSampler(unit,q)}
   const shade3=program(VS,`#version 300 es
-precision highp float;void main(){}`),ring=(a,b)=>{let d=b-a;if(d>lap/2)d-=lap;if(d<-lap/2)d+=lap;return d}; // ring: how far b is ahead of a on the lap
+precision highp float;void main(){}`),shadeT=program(VS,`#version 300 es
+precision highp float;precision highp sampler2DArray;in vec2 T;flat in float id;uniform sampler2DArray pics;void main(){if(id>54.5&&texture(pics,vec3(T,id-51.)).a<.35)discard;}`),ring=(a,b)=>{let d=b-a;if(d>lap/2)d-=lap;if(d<-lap/2)d+=lap;return d}; // ring: how far b is ahead of a on the lap
   const bake=(m,slot)=>{ // what the lamps of mast m see
-    const[at,x]=flood.masts[m],u=shade3.u;gl.bindFramebuffer(gl.FRAMEBUFFER,castF);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,castT,0,slot);gl.drawBuffers([gl.NONE]);
-    gl.viewport(0,0,CASTPX,CASTPX);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(shade3.p);gl.uniform1i(u.way,0);gl.uniform4f(u.cam,at,lap,CAMH,0);gl.uniform1f(u.laps,N);gl.uniform4f(u.lampAt,at*SEG/270,x*ROAD/270,0,1);gl.uniform1f(u.t,0);
+    const[at,x]=flood.masts[m];let u;gl.bindFramebuffer(gl.FRAMEBUFFER,castF);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,castT,0,slot);gl.drawBuffers([gl.NONE]);
+    gl.viewport(0,0,CASTPX,CASTPX);gl.clear(gl.DEPTH_BUFFER_BIT);for(const q of[shadeT,shade3]){u=q.u;gl.useProgram(q.p);gl.uniform1i(u.way,0);gl.uniform4f(u.cam,at,lap,CAMH,0);gl.uniform1f(u.laps,N);gl.uniform4f(u.lampAt,at*SEG/270,x*ROAD/270,0,1);gl.uniform1f(u.t,0);if(q===shadeT)gl.uniform1i(u.pics,12)}
     gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,3);gl.bindBuffer(gl.ARRAY_BUFFER,castB);stats.baked++;
-    for(const s of sorts){if(NOCAST.test(s.name))continue;const m3=s.shapes[s.name==='person'?Math.min(1,s.shapes.length-1):0],parts=[];let n=0;
+    for(const s of sorts){if(NOCAST.test(s.name))continue;const m3=s.shapes[s.name==='person'||s.kind===8?Math.min(1,s.shapes.length-1):0],parts=[],q3=s.kind===8?shadeT:shade3;u=q3.u;gl.useProgram(q3.p);gl.bindVertexArray(m3.va||vao);let n=0;
       for(let k=-32-s.back;k<=32;k++){const c=mod(at+k,lap)*2,a=s.from[c],b=s.from[c+2];if(b>a){parts.push(s.data.subarray(a*6,b*6));n+=b-a}}if(!n)continue;
       const all=new Uint32Array(n*6);let o=0;for(const q of parts){all.set(q,o);o+=q.length}gl.bufferData(gl.ARRAY_BUFFER,all,gl.STREAM_DRAW);gl.uniform1i(u.kind,s.kind);
       gl.vertexAttribPointer(3,4,gl.FLOAT,false,24,0);gl.vertexAttribPointer(4,4,gl.UNSIGNED_BYTE,true,24,16);gl.vertexAttribPointer(5,4,gl.UNSIGNED_BYTE,true,24,20);gl.drawElementsInstanced(gl.TRIANGLES,m3.n,gl.UNSIGNED_INT,m3.s,n)}
-    gl.disable(gl.POLYGON_OFFSET_FILL);gl.bindFramebuffer(gl.FRAMEBUFFER,null)};
+    gl.bindVertexArray(vao);gl.disable(gl.POLYGON_OFFSET_FILL);gl.bindFramebuffer(gl.FRAMEBUFFER,null)};
   const posts=new Float32Array(CASTS*4),lampsNear=first=>{ // the masts in range, each with its map; no more than one new map a picture, unless most are missing
     const want=[];flood.masts.forEach(([i],m)=>{const d=ring(first,i);if(d>-22&&d<176)want.push([d,m])});want.sort((a,b)=>a[0]-b[0]);want.length=Math.min(want.length,CASTS);
     const ids=new Set(want.map(w=>w[1]));for(const[m,s]of kept)if(!ids.has(m)){kept.delete(m);slots.push(s)}
@@ -3002,15 +3043,15 @@ vec3 at(ivec2 p){float z=far(p);vec2 u=(vec2(p)+.5)/size;return vec3((u.x-lens.x
     const q=sunAt(),L=keyLight();
     const S2=openStorm();if(sky3!==S2.serial){sky3=S2.serial;gl.activeTexture(gl.TEXTURE6);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,...PANO,0,gl.RGBA,gl.UNSIGNED_BYTE,S2.pano);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0)}
     for(const g of[main3]){const u=g.u;gl.useProgram(g.p);gl.uniform1i(u.grid,5);gl.uniform1i(u.pano,6);gl.uniform3fv(u.sh,LIT[1].sh);gl.uniform1f(u.swing,swing());gl.uniform1f(u.laps,N);gl.uniform1i(u.way,0);gl.uniform4f(u.cam,first+frac,lap,camY,frac);gl.uniform4f(u.lens,.5,hor/H,U/W,U/H);gl.uniform2f(u.size,w,h);gl.uniform1f(u.pan,S.p.x*ROAD);
-      gl.uniform1i(u.mats,1);gl.uniform1i(u.relief,2);gl.uniform1i(u.signs,3);gl.uniform1i(u.dusk,4);gl.uniform2f(u.thrift,sc,lean>1?1:0);gl.uniform1i(u.lampS,7);gl.uniform1i(u.castD,8);gl.uniform1i(u.posts,np);gl.uniform4fv(u.post,posts);gl.uniform1f(u.lampK,flood.k);gl.uniform4f(u.lampAt,0,0,0,0);{const k=.36/px/sc;gl.uniform4f(u.dusks,k/sumC.width,k/sumC.height,-shadeY*.36/sumC.height,0)}
+      gl.uniform1i(u.mats,1);gl.uniform1i(u.relief,2);gl.uniform1i(u.signs,3);gl.uniform1i(u.dusk,4);gl.uniform2f(u.thrift,sc,lean>1?1:0);gl.uniform1i(u.pics,12);gl.uniform1f(u.soften,ts>0?1:0);gl.uniform1i(u.lampS,7);gl.uniform1i(u.castD,8);gl.uniform1i(u.posts,np);gl.uniform4fv(u.post,posts);gl.uniform1f(u.lampK,flood.k);gl.uniform4f(u.lampAt,0,0,0,0);{const k=.36/px/sc;gl.uniform4f(u.dusks,k/sumC.width,k/sumC.height,-shadeY*.36/sumC.height,0)}
       if(g===main3){gl.uniform1f(u.t,calm?0:S.t%5236+.01);gl.uniform1f(u.cheer,calm?0:S.cheer||0);gl.uniform1f(u.mine,mod(S.p.d,LEN)/SEG);gl.uniform3fv(u.L,L);{const m=air();gl.uniform3fv(u.up,m.up);gl.uniform3fv(u.key,LAMPWHITE);gl.uniform3fv(u.fog0,m.fog[0].map(v=>v/255));gl.uniform3fv(u.fog1,m.fog[1].map(v=>v/255))}gl.uniform2f(u.sunx,(W/2+q.x)*w/W,q.f*w/W)}}
     stats.drawn=stats.triangles=stats.calls=0;
     gl.useProgram(main3.p);gl.bindVertexArray(vao);const used=choose(first,frac,camY);gl.bindBuffer(gl.ARRAY_BUFFER,inst);gl.bufferData(gl.ARRAY_BUFFER,pack.subarray(0,used),gl.STREAM_DRAW);
     gl.uniform1i(main3.u.kind,9);gl.vertexAttribPointer(3,4,gl.FLOAT,false,24,0);gl.vertexAttribPointer(4,4,gl.UNSIGNED_BYTE,true,24,16);gl.vertexAttribPointer(5,4,gl.UNSIGNED_BYTE,true,24,20);gl.drawArrays(gl.TRIANGLES,0,(DRAW-1)*6);stats.calls++;
-    for(const[s,m,o,n]of runs){gl.uniform1i(main3.u.kind,s.kind);if(s.last){gl.enable(gl.BLEND);gl.depthMask(false)}
+    for(const[s,m,o,n]of runs){gl.uniform1i(main3.u.kind,s.kind);if(s.last){gl.enable(gl.BLEND);gl.depthMask(false)}gl.bindVertexArray(m.va||vao);if(m.va&&ts>0){gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);gl.enable(gl.BLEND)}else{gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);if(!s.last)gl.disable(gl.BLEND)}
       gl.vertexAttribPointer(3,4,gl.FLOAT,false,24,o);gl.vertexAttribPointer(4,4,gl.UNSIGNED_BYTE,true,24,o+16);gl.vertexAttribPointer(5,4,gl.UNSIGNED_BYTE,true,24,o+20);
       gl.drawElementsInstanced(gl.TRIANGLES,m.n,gl.UNSIGNED_INT,m.s,n);stats.drawn+=n;stats.triangles+=n*m.n/3;stats.calls++}
-    gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.depthMask(true);finish(w,h);return cv;
+    gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);gl.depthMask(true);finish(w,h);return cv;
   };
   return{paint,stats,get dressed(){return dressed}};
 }
