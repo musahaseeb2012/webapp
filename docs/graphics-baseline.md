@@ -199,3 +199,18 @@ Both now stay. At 1227 x 913 in software such a browser takes about 160 ms a pic
 
 Limits: puddles mirror a flat picture of the scene, in which the stands are simpler than the 3D ones. Rain rings are left out at the lowest
 step. The clouds are still a grey dusk, lighter than the reference picture.
+
+## Overhaul, stage 4: night lighting, 1 January 2027
+
+`docs/stage4-before-after.jpg`: same places and settings at 1280 x 720, Ultra, before (left) and after (right). Checkpoint before the
+work: the last commit of stage 3. Draw calls are unchanged (73, 75 and 67 in scenes 0, 4 and 8); the roof strips add 384 to 696
+triangles. The coast road's picture is identical.
+
+The sky is a new HDRI, graded from just after sunset to night, so its colours are a choice and not a measurement. Everything that
+takes light or reflections from the sky follows it.
+
+Time per picture at 960 x 600, Ultra, software rendering: 1,453 ms now, 1,316 ms before, which is within the spread between runs.
+Real graphics cards are unmeasured.
+
+Limits: the red light falls on the road only, not on other cars or the barriers. The roof strips light the seats through the
+light grid, not as separate lamps with shadows. Puddles do not mirror the strips.
