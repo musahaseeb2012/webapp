@@ -148,3 +148,19 @@ been measured.
 Time per picture of the circuit at 760 x 980, software rendering, by step: 805, 512, 462, 245, 181, 139 and 35 ms. Steps 0 to 5
 keep the 3D trackside and wet road. In a browser without a graphics chip the last step runs at about 27 pictures a second. Before,
 such a device tried the steps one by one at a crawl, and its road reflection had a blue hole in tall windows.
+
+## Overhaul, stage 1: camera, clarity, weather and quality choice, 1 January 2027
+
+`docs/stage1-before-after.jpg`: the same track positions at 1280 x 720, Ultra, before (left) and after (right). Checkpoint before
+the work: git tag `before-overhaul`, commit a1f3ab4.
+
+| Scene | Draw calls | Triangles |
+| --- | --- | --- |
+| Circuit 0 | 68 to 70 | 1,315,159 to 1,738,793 |
+| Circuit 4 | 70 to 72 | 1,389,541 to 1,810,019 |
+| Circuit 8 | 66 to 64 | 1,284,937 to 1,636,967 |
+| Coast 2 | 8 to 8 | 328,649 to 322,915 |
+
+Found in the audit and still to do: trees are smooth lumps without branches or leaves; the 3D trackside neither casts real shadows
+nor has screen-space occlusion; puddles and lamp reflections are too smooth and blob-like; tyres and brakes are hard to make out
+inside the rear arches; the coast road's scenery is painted pictures; no GPU here, so frame rates on real hardware are unmeasured.

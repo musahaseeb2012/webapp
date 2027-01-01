@@ -1,5 +1,5 @@
 // Plays the game the way a person would, then fast-forwards to the flag: node tools/play-check.js <track 0|1> [phone] [slow] [folder for pictures]
-// slow: let the game judge this machine and step down by itself, as on a visitor's device; otherwise it draws everything
+// slow: leave the quality to the game, as on a first visit; otherwise Ultra
 // Menu, start, real controls, pause and resume, three laps, results, race again, and a change of track and back.
 const path = require('path'), { chromium, devices } = require('playwright');
 (async () => {
