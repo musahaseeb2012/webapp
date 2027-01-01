@@ -88,3 +88,13 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 - On a slow computer `tune` first draws fewer pixels, then gives up one effect at a time (`SHED`), the 3D trackside last. Changing track starts again with everything on.
 - Nitro flames are computed brighter than white (`HOT` times) and only the part above white blooms (`BLOOM` sets how much).
 - ACES tone mapping runs last (`openTone`): the sun, rays and flames are added above white, then rolled off. `EXPOSURE` sets overall brightness, `SUN` the sun's colour. Slow devices skip it and keep the rays off the sun instead.
+
+## Graphics tools
+
+Development only: the game loads none of this.
+
+- `.mcp.json`: Chrome DevTools and Playwright for Claude Code, started by `tools/mcp-browser.js` (pinned versions, usage statistics off).
+- `.claude/settings.json`: the Context7 plugin, for up-to-date library documentation.
+- `spectorjs` (run `npm install`): records every WebGL call in a picture. Load `node_modules/spectorjs/dist/spector.bundle.js` in the page.
+- `tools/gl-probe.js`: FPS, draw calls and triangles. Baseline in `docs/graphics-baseline.md`.
+- The game has its own WebGL engine, not Three.js, so `postprocessing` and `three.quarks` are left out: both need Three.js.

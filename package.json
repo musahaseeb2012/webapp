@@ -8,5 +8,8 @@
   },
   "keywords": ["todo", "list", "webapp"],
   "author": "",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "spectorjs": "0.9.33"
+  }
 }
