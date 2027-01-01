@@ -1599,7 +1599,7 @@ const MASTH=1050; // a mast's size: the lamps hang at 3.5 times this
    head is aimed at the road, has a beam with soft edges, and weakens with the square of the distance. What stands behind a
    grandstand's roof or under it is in its shadow, where the lamps under the roof take over. 1 is the average on the road. */
 const GB=40,GC=6,GX=5.4,GH=900;let flood=null;const heads=new Float32Array(24);
-function lightGrid(){
+function lightGrid(open){ // open: as if nothing stood in the way; the 3D trackside takes the shadows from its own maps
   const{segs,N}=TRACKS[1],GA=Math.ceil(N/2),D=new Float32Array(GA*GB*GC*4),LH=3.5*MASTH,masts=[];segs.forEach((q,i)=>{for(const x of q.masts||[])masts.push([i,x])});
   const near=Array.from({length:GA},()=>[]);for(const m of masts)for(let a=-22;a<=22;a++)near[mod((m[0]>>1)+a,GA)].push(m);
   for(let a=0;a<GA;a++){const at=a*2,st=segs[at].stand.map(o=>o&&SHAPE[o.k]);
@@ -1608,11 +1608,11 @@ function lightGrid(){
         for(const[mi,mx]of near[a]){let dz=mi-at;if(dz>N/2)dz-=N;if(dz<-N/2)dz+=N;dz*=SEG;const dx=(mx-x)*ROAD,dy=LH-h,d2=dx*dx+dy*dy+dz*dz,d=Math.sqrt(d2);
           const ta=-mx*ROAD*.85,tl=Math.hypot(ta,LH),co=(-dx*ta+dy*LH)/d/tl; // how far off the middle of the beam
           let v=(.05+.95*smooth(.62,.97,co))/d2;
-          for(const s of[0,1]){const k=st[s];if(!k?.lip)continue;const e=s?1:-1,f=(e*k.lip-x)/(mx-x);if(f>0&&f<1){const y=h+dy*f;if(e*(mx-x)>0?e*mx>k.lip&&y<k.top+100:y>k.top-200&&under)v*=.16}} // through or over the edge of a roof
+          if(!open)for(const s of[0,1]){const k=st[s];if(!k?.lip)continue;const e=s?1:-1,f=(e*k.lip-x)/(mx-x);if(f>0&&f<1){const y=h+dy*f;if(e*(mx-x)>0?e*mx>k.lip&&y<k.top+100:y>k.top-200&&under)v*=.16}} // through or over the edge of a roof
           v=Math.min(v,2.6e-8*(h>2000?.35:1));D[i]+=dx/d*v;D[i+1]+=dy/d*v;D[i+2]+=dz/d*v;D[i+3]+=v}
         if(under||own===SHAPE.pits&&ax>own.x0-.25&&h<own.high){const v=3.2e-8;D[i+1]+=v*.8;D[i]-=Math.sign(x)*v*.45;D[i+3]+=v}}}}
   let sum=0,n=0;for(let a=0;a<GA;a++)for(let b=0;b<GB;b++)if(Math.abs((b+.5)/GB*2-1)*GX<1){sum+=D[(b*GA+a)*4+1];n++}
-  const k=n/sum;for(let i=0;i<D.length;i++)D[i]*=k;return{D,GA,N,masts};
+  const k=open?flood.k:n/sum;for(let i=0;i<D.length;i++)D[i]*=k;return{D,GA,N,masts,k};
 }
 function floodAt(at,x,h=0){ // the same, read at one place
   if(!flood)return[0,.8,0,1];const{D,GA}=flood,a=mod(at/2,GA),b=clamp((x/GX+1)/2*GB-.5,0,GB-1.01),c=clamp(h/GH,0,GC-1.01),o=[0,0,0,0];
@@ -2607,10 +2607,21 @@ const WAY=new Float32Array((DRAW+1)*4);
    versions of a model less far away (LEANFAR); from 2 on materials are simpler too. Nothing disappears: same places, same people. */
 const LEANPX=[1,.8,.62,.5],LEANFAR=[1,.6,.35,.2];let lean=0;
 function standMasts(){const was=course;pick(1);plant();pick(was);flood=flood||lightGrid();return null} // without the 3D trackside: where the floodlights are, and their light
+/* A lamp's shadow map looks from the head of its mast down across the track: 100 degrees along, 90 from top to bottom. It is
+   drawn in the track's own straightened space, where nothing but the crowd moves, so once is enough: a map is made when its
+   mast comes into range and kept until the place is needed for another. */
+const CASTS=14,CASTPX=phone?768:1536,LAMPVIEW=`
+#define LAMPH ${(3.5*MASTH/270).toFixed(5)}
+const float CASTX=1.1918,CASTY=1.,CASTN=300.,CASTF=22000.;
+vec2 toLamp(vec2 v,float s){const float c=.76604,d=.64279;return vec2(-v.x*s*c-v.y*d,-v.x*s*d+v.y*c);} // ahead of the lamp, and up in its view
+`;
 function openField(){
   if(!TRACKS[1])return null;
-  const cv=document.createElement('canvas'),gl=cv.getContext('webgl2',{alpha:true,antialias:true,depth:true,powerPreference:'high-performance'});if(!gl)return standMasts();
-  const VS=HEAD+`layout(location=0)in vec3 a;layout(location=1)in vec3 b;layout(location=2)in float part;
+  const cv=document.createElement('canvas'),gl=cv.getContext('webgl2',{alpha:true,antialias:false,depth:false,powerPreference:'high-performance'});if(!gl)return standMasts();
+  const VS=HEAD+LAMPVIEW+`uniform float laps;uniform vec4 lampAt; // along and across in metres, half the width of the view along, and 1 while a lamp's shadow map is drawn
+vec4 fromLamp(vec3 w){vec2 g=toLamp(vec2(w.z-lampAt.y,w.y-LAMPH)*270.,sign(lampAt.y));float l=laps*${SEG}.,a=(w.x-lampAt.x)*270.;a-=l*round(a/l);
+  return vec4(a/CASTX,g.y/CASTY,(2.*CASTF*(g.x-CASTN)/(CASTF-CASTN)-g.x),g.x);}
+layout(location=0)in vec3 a;layout(location=1)in vec3 b;layout(location=2)in float part;
 layout(location=3)in vec4 where_;layout(location=4)in vec4 tint;layout(location=5)in vec4 own;
 uniform float t,cheer,mine;uniform int kind;
 out vec3 N,C,P,Q,W3,E;out vec4 look;out float hide;flat out float id;flat out vec3 luck;
@@ -2619,6 +2630,10 @@ const vec3 POSE[20]=vec3[20](vec3(.5,1.1,.06),vec3(.5,1.1,.06),vec3(.75,1.75,-.3
   vec3(.5,1.,.05),vec3(1.45,.1,.12),vec3(.45,1.2,.05),vec3(.95,2.1,.05),vec3(.1,.15,.14),vec3(.35,.9,.1),vec3(.3,2.,.7),vec3(.3,2.,.7),vec3(.1,.35,2.75),vec3(.1,.35,2.75));
 vec2 spin(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(v.x*c-v.y*s,v.x*s+v.y*c);}
 void main(){
+  if(kind==9){ // the road itself, drawn as nothing but the shadow that lies on it
+    int v=gl_VertexID%6;float s=(v==1||v==2||v==4)?1.1:-1.1,z,at=floor(cam.x)+float(gl_VertexID/6)+((v==2||v>3)?1.:0.);vec4 r=road(at,z);
+    W3=vec3(at*${SEG}.,0.,s*${ROAD}.)/270.;N=vec3(0.,1.,0.);id=-1.;C=P=Q=vec3(0.);luck=vec3(0.);look=vec4(1.,0.,z,0.);hide=texelFetch(way,ivec2(int(max(r.w-1.01,0.)),0),0).z;
+    vec3 q=vec3(r.x+s*${ROAD}.-lens_x(),r.y-5.,z);E=vec3(-q.x,cam.z-q.y,-z);gl_Position=seen(q);return;}
   vec3 p=a,n=b;float at=where_.x,big=where_.w,turn=own.x*6.2832,z0,shade=tint.a;id=part;Q=a;luck=own.yzw;W3=vec3(0.);
   road(at,z0);
   if(kind==0){ // people: a wave runs round the circuit, they rise as you pass, and for an overtake
@@ -2642,15 +2657,15 @@ void main(){
   P=p*3.+own.y*40.;
   if(kind==6){at+=p.z;p.z=0.;p.x*=cos(turn);n=vec3(-sign(where_.y),0.,0.);} // cables follow the bends
   else if(kind==7){float s=sign(where_.y),z;p.x*=s;n.x*=s;at+=p.z*big;vec4 r=road(at,z);vec3 q=vec3(r.x+p.x-pan,r.y+p.y+where_.z,z); // a piece of the kit: every corner finds its own place on the road
-    W3=vec3(at*${SEG}.,p.y+where_.z,p.x)/270.;N=n;C=tint.rgb;E=vec3(-q.x,cam.z-q.y,-z);look=vec4(shade,own.w,z,p.y+where_.z);hide=texelFetch(way,ivec2(int(max(r.w-1.01,0.)),0),0).z;gl_Position=seen(q);return;}
+    W3=vec3(at*${SEG}.,p.y+where_.z,p.x)/270.;if(lampAt.w>.5){gl_Position=fromLamp(W3);return;}N=n;C=tint.rgb;E=vec3(-q.x,cam.z-q.y,-z);look=vec4(shade,own.w,z,p.y+where_.z);hide=texelFetch(way,ivec2(int(max(r.w-1.01,0.)),0),0).z;gl_Position=seen(q);return;}
   else{float c=cos(turn),s=sin(turn);p.xz=vec2(p.x*c+p.z*s,p.z*c-p.x*s);n.xz=vec2(n.x*c+n.z*s,n.z*c-n.x*s);}
   p*=big;float z;vec4 r=road(at+(kind==6?0.:p.z/${SEG}.),z);
-  vec3 q=vec3(r.x+where_.y*${ROAD}.-lens_x(),r.y+where_.z+p.y,z);q.x+=p.x;W3=vec3((at+p.z/${SEG}.)*${SEG}.,where_.z+p.y,where_.y*${ROAD}.+p.x)/270.;
+  vec3 q=vec3(r.x+where_.y*${ROAD}.-lens_x(),r.y+where_.z+p.y,z);q.x+=p.x;W3=vec3((at+p.z/${SEG}.)*${SEG}.,where_.z+p.y,where_.y*${ROAD}.+p.x)/270.;if(lampAt.w>.5){gl_Position=fromLamp(W3);return;}
   N=n;C=tint.rgb;E=vec3(-q.x,cam.z-q.y,-z);look=vec4(shade,own.w,q.z,p.y+where_.z);hide=r.z;
   gl_Position=z0<460.?vec4(2.,2.,2.,1.):seen(q);
-}`.replace('-lens_x()','-pan').replace('uniform float t,','uniform float pan,t,');
+}`.replaceAll('-lens_x()','-pan').replace('uniform float t,','uniform float pan,t,');
   const FS=`#version 300 es
-precision highp float;precision highp sampler2DArray;${COLOUR}in vec3 N,C,P,Q,W3,E;in vec4 look;in float hide;flat in float id;flat in vec3 luck;uniform sampler2DArray mats,relief,grid;uniform sampler2D signs,dusk,pano;uniform vec3 sh[9];uniform float swing,laps;uniform vec2 thrift; // pixels drawn per pixel shown; 1 for simpler materials
+precision highp float;precision highp sampler2DArray;precision highp sampler2DArrayShadow;${COLOUR}${LAMPVIEW}uniform sampler2DArrayShadow lampS;uniform sampler2DArray castD;uniform vec4 post[${CASTS}];uniform int posts;uniform float lampK;in vec3 N,C,P,Q,W3,E;in vec4 look;in float hide;flat in float id;flat in vec3 luck;uniform sampler2DArray mats,relief,grid;uniform sampler2D signs,dusk,pano;uniform vec3 sh[9];uniform float swing,laps;uniform vec2 thrift; // pixels drawn per pixel shown; 1 for simpler materials
 uniform vec4 dusks;uniform vec3 L,up,fog0,fog1,key;uniform vec4 lens;uniform vec2 size,sunx;out vec4 o;
 float h3(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.55);}
 float soft(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -2659,10 +2674,27 @@ float flat2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2
 vec3 sponsor(float k,vec2 q,vec2 dx,vec2 dy){k=floor(k*15.99);vec2 s=vec2(.5,-.125),o=vec2(mod(k,2.)*.5,(floor(k/2.)+1.)*.125);q=clamp(q,.004,.996);return toLin(textureGrad(signs,o+q*s,dx*s,dy*s).rgb);}
 // Light from the whole sky on a matt surface facing n, and the sky as a surface of roughness r mirrors it
 vec3 skyOn(vec3 n){float s=sin(swing),c=cos(swing);n.xz=vec2(n.x*c+n.z*s,n.z*c-n.x*s);
-  return max(sh[0]*.282095+.488603*(sh[1]*n.y+sh[2]*n.z+sh[3]*n.x)+1.092548*(sh[4]*n.x*n.y+sh[5]*n.y*n.z+sh[7]*n.x*n.z)+sh[6]*.315392*(3.*n.z*n.z-1.)+sh[8]*.546274*(n.x*n.x-n.y*n.y),0.);}
+  return max(sh[0]*.282095+.488603*(sh[1]*n.y+sh[2]*n.z+sh[3]*n.x)+1.092548*(sh[4]*n.x*n.y+sh[5]*n.y*n.z+sh[7]*n.x*n.z)+sh[6]*.315392*(3.*n.z*n.z-1.)+sh[8]*.546274*(n.x*n.x-n.y*n.y),0.)*.62;} // .62: at dusk the floodlights lead and the sky fills in
 vec3 skySeen(vec3 r,float a){vec3 c=textureLod(pano,vec2(fract((atan(r.x,r.z)+swing)/6.28318+.5),.5-asin(clamp(r.y,-1.,1.))/3.14159),a*6.5).rgb;return c*c*${BRIGHT}.;}
 vec4 lamps3(vec3 w){vec2 q=vec2(w.x*270./(${SEG}.*laps),.5+w.z*270./${(ROAD*GX*2).toFixed(1)});float h=clamp(w.y*270./${GH}.,0.,${GC-1}.),f=floor(min(h,${GC-2}.));return mix(textureLod(grid,vec3(q,f),0.),textureLod(grid,vec3(q,f+1.),0.),h-f);} // the floodlights, from the grid
-vec3 flooded(vec3 n,vec4 g){float v=length(g.xyz);return key*(max(dot(n,g.xyz),0.)*.86+max(g.w-v,0.)*(.34+.16*n.y)+g.w*.07*(1.-n.y));} // straight, from the other sides, and back up off the ground
+/* Real shadows. Each of the nearest masts has a map of what its lamps can see. Its share of the light is worked out by the
+   same rule as the grid and taken away where the map says something is in between. A lamp head is metres wide, so a shadow
+   is sharp where it starts and softer the further it falls. */
+const vec2 DISC[12]=vec2[12](vec2(-.33,-.41),vec2(-.84,-.07),vec2(-.70,.46),vec2(-.20,.62),vec2(.96,-.19),vec2(.47,-.48),vec2(.52,.77),vec2(.19,-.89),vec2(.51,.06),vec2(.90,.41),vec2(-.32,-.93),vec2(-.79,-.60));
+float beam;vec4 rest; // beam: light straight from the nearest lamps on a surface facing m. rest: what comes from all the others
+vec4 shaded(vec3 w,vec3 n,vec3 face,vec4 g){
+  beam=0.;rest=g;if(posts==0)return g;vec3 p0=w*270.+n*14.;float len=laps*${SEG}.,tot=g.w,an=6.2832*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));mat2 R=mat2(cos(an),sin(an),-sin(an),cos(an));
+  for(int i=0;i<posts;i++){vec4 m=post[i];float dz=m.x*270.-p0.x;dz-=len*round(dz/len);if(abs(dz)>6400.)continue;
+    float s=sign(m.y);vec3 to=vec3(m.y*270.-p0.z,LAMPH*270.-p0.y,dz);float d2=dot(to,to),d=sqrt(d2);
+    vec2 f=toLamp(-to.xy,s);if(f.x<CASTN*1.05)continue;vec2 uv=vec2(-dz/CASTX,f.y/CASTY)/f.x*.5+.5;if(min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y))<.004)continue;
+    float fb=max(f.x-8.-46.*(1.-abs(dot(n,to/d))),CASTN*1.01),z=CASTF*(fb-CASTN)/(fb*(CASTF-CASTN)),near=0.,hits=0.;vec2 k=.5/vec2(CASTX,CASTY)/f.x; // k: map per unit of width here
+    for(int j=0;j<5;j++){float q=textureLod(castD,vec3(uv+R*DISC[j*2]*k*150.,m.z),0.).r,b=CASTF*CASTN/(CASTF-q*(CASTF-CASTN));if(b<f.x-40.){near+=b;hits++;}}
+    float vis=1.;if(hits>.5){near/=hits;float wide=clamp((f.x-near)/near*330.,8.+f.x*.0036,300.);vis=0.;const int TAPS=${phone?12:28};for(int j=0;j<TAPS;j++){float q=an+float(j)*2.39996;vis+=texture(lampS,vec4(uv+vec2(cos(q),sin(q))*sqrt((float(j)+.5)/float(TAPS))*k*wide,m.z,z));}vis/=float(TAPS);}
+    float ta=-m.y*270.*.85,co=(-to.x*ta+to.y*LAMPH*270.)/d/length(vec2(ta,LAMPH*270.)),v=min((.05+.95*smoothstep(.62,.97,co))/d2,2.6e-8*mix(1.,.35,smoothstep(1800.,2700.,p0.y)));
+    v*=lampK*smoothstep(6400.,5200.,abs(dz));beam+=v*vis*max(dot(face,to/d),0.);rest-=vec4(to/d*v,v);v*=1.-vis;g-=vec4(to/d*v,v);}
+  rest.w=max(rest.w,0.);rest.xyz*=min(1.,rest.w/max(length(rest.xyz),1e-5));float w1=max(g.w,tot*.06);g.xyz*=min(1.,w1/max(length(g.xyz),1e-5));return vec4(g.xyz,w1);
+}
+vec3 flooded(vec3 n,vec4 g){float v=length(rest.xyz);return key*(beam*1.5+max(dot(n,rest.xyz),0.)*.9+max(rest.w-v,0.)*(.22+.10*n.y)+g.w*.07*(1.-n.y));} // straight, from the other sides, and back up off the ground
 float glint(vec3 n,vec3 v,vec3 l,float r){vec3 h=normalize(v+l);float a=r*r,nh=max(dot(n,h),0.),lh=max(dot(l,h),.1),q=nh*nh*(a*a-1.)+1.;return min(a*a/(12.57*q*q*lh*lh*(r*.5+.5))*max(dot(n,l),0.),12.);}
 /* The venue's materials. Scans of concrete, steel, paint, grass and tar are laid by position in metres, never by piece, so
    no piece repeats the next. On the ground a second, turned sample at another scale is mixed in by slow noise. */
@@ -2718,13 +2750,14 @@ vec4 stuff(vec3 n){
   // Where things meet, light does not reach: the foot of the wall, the back of each step, the joint of wall and ground
   float foot=1.;if(soil)foot=mix(.5,1.,smoothstep(0.,.55,abs(abs(W3.z)-14.5)));else if(i==${PART.conc}||i==${PART.board}||i==${PART.white}||i==${PART.shutter})foot=mix(.55,1.,smoothstep(0.,.5,W3.y));
   if(i==${PART.floor}&&W3.y>.5){float d=fract((Q.x-4120.)/176.5);foot*=mix(.5,1.,smoothstep(1.,.45,d))*mix(.7,1.,smoothstep(0.,.15,d));}if(i==${PART.seat})foot*=.82+.18*n.y;
-  vec4 g=lamps3(W3);vec3 gd=normalize(g.xyz+1e-4),ge=normalize(vec3(-gd.x,max(gd.y,.3),-gd.z)),r=reflect(-v,n);float nv=max(dot(n,v),.02),gl2=length(g.xyz);
+  vec4 g=shaded(W3,normalize(N)*(dot(N,E)<0.?-1.:1.),n,lamps3(W3));vec3 gd=normalize(g.xyz+1e-4),ge=normalize(vec3(-gd.x,max(gd.y,.3),-gd.z)),r=reflect(-v,n);float nv=max(dot(n,v),.02),gl2=length(g.xyz);
   vec3 lit=(skyOn(n)+flooded(n,g))*foot;
   vec3 f0=mix(vec3(.04),c,metal),F=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.),env=r.y<0.?mix(vec3(.05),skySeen(vec3(r.x,.02,r.z),rough),smoothstep(-.3,0.,r.y)):skySeen(r,rough);env+=key*g.w*.05;
   return vec4(c*(1.-metal)*lit*shade+env*F*mix(.5,1.,shade)*foot+f0*key*(glint(n,v,gd,rough)*gl2*.75+glint(n,v,ge,rough)*max(g.w-gl2,0.)*.6)*shade+glow,1.);
 }
 void main(){
   if(size.y-gl_FragCoord.y>hide*thrift.x)discard; // behind the crest of a hill
+  if(id<-.5){vec4 g=lamps3(W3);const vec3 Y=vec3(0,1,0);vec3 a=skyOn(Y);vec4 s=shaded(W3,Y,Y,g);vec3 q=a+flooded(Y,s);beam=0.;rest=g;q/=a+flooded(Y,g);o=vec4(0.,0.,0.,1.-pow(clamp(dot(q,vec3(.3333)),0.,1.),1./2.2));return;}
   vec3 n=normalize(N),c=C;float shade=look.x,v=look.y,cover=1.;
   // The same fog the painted scenery stands in: thick at the ground, gold towards the sun
   float y1=look.w,span=max(abs(${CAMH}.-y1),1.),lo=max(min(y1,${CAMH}.),0.),hi=lo+span,thick=${FOGH}.*(exp(-lo/${FOGH}.)-exp(-hi/${FOGH}.))/span;
@@ -2750,13 +2783,13 @@ void main(){
   float leaf=id==7.?1.:0.;if(leaf>.5){float k=soft(P*5.)*.6+soft(P*14.)*.4;float rim=abs(dot(n,normalize(E)));if(k<.5-.55*rim)discard;c*=.5+.9*k;c=mix(c,vec3(.50,.55,.27),.3*smoothstep(.1,.9,n.y)*k);n=normalize(n+(vec3(soft(P*9.),soft(P*9.+7.),soft(P*9.+13.))-.5)*1.3);} // ragged edges, so crowns are not smooth balls
   if(id==9.){vec2 l=vec2(fract((Q.x+.468)/.156)-.5,fract((Q.y-3.31)/.19)-.5)*vec2(1.02,1.04);float d=length(l),w=fwidth(Q.x)/.156;
     vec3 face=mix(mix(vec3(1.),vec3(.80,.79,.77),smoothstep(.34,.44,d)),vec3(.16),smoothstep(.47,.53,d));o=vec4(n.z>-.5?vec3(.12):mix(face,vec3(1.),smoothstep(.1,.22,w)),1.);return;}
-  vec4 g4=lamps3(W3);vec3 gn=normalize(g4.xyz+1e-4);float through=leaf*pow(max(dot(-n,gn),0.),2.)*.2;
+  vec4 g4=shaded(W3,n,n,lamps3(W3));vec3 gn=normalize(g4.xyz+1e-4);float through=leaf*pow(max(dot(-n,gn),0.),2.)*.2;
   float foot=id<19.?mix(.5,1.,smoothstep(-.9,.1,Q.y)):1.;if(id==7.||id==6.||id==10.||id==8.||id==17.)foot=1.; // legs stand in the shade of the seats
   c=toLin(c)*(skyOn(n)+flooded(n,g4)*(1.-.45*leaf)+key*through*g4.w)*foot*shade*shade; // the sky and the masts, each from where it really comes
   o=vec4(store(mix(c,air3,f)),1.);
 }`;
   const program=(v,f)=>{const p=gl.createProgram();for(const[k,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const o=gl.createShader(k);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(p,o)}
-    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.warn(gl.getProgramInfoLog(p));return null}const u={};for(const k of['way','cam','lens','size','pan','t','cheer','mine','kind','L','sunx','up','fog0','fog1','key','mats','relief','signs','dusk','dusks','grid','pano','sh','swing','laps','thrift'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
+    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.warn(gl.getProgramInfoLog(p));return null}const u={};for(const k of['way','cam','lens','size','pan','t','cheer','mine','kind','L','sunx','up','fog0','fog1','key','mats','relief','signs','dusk','dusks','grid','pano','sh','swing','laps','thrift','deep','pic','ao','reach','lampAt','lampS','castD','post','posts','lampK'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
   // All models in one buffer: corners used more than once are stored once, and triangles without area are dropped
   const bank=models=>{const V=[],I=[],seen=new Map();
     const shape=m=>{const s=I.length;for(let o=0;o<m.length;o+=21){const P=[0,7,14].map(k=>[m[o+k],m[o+k+1],m[o+k+2]]),a=P[1].map((v,i)=>v-P[0][i]),b=P[2].map((v,i)=>v-P[0][i]);
@@ -2778,7 +2811,7 @@ void main(){
     if(q===PIECE)for(let i=0;i<lap*2;i++)if(from[i+1])box.set([(i&1?1.8:-6.6)*ROAD,(i&1?6.6:-1.8)*ROAD,SEG*8,5300],i*4); // pieces are long: eight segments at most
     if(k==='bridge')for(let i=0;i<lap*2;i++)box[i*4]=-3*ROAD;
     for(let i=0;i<lap*2;i++)from[i+1]+=from[i];
-    sorts.push({...q,data,from,box,shapes:shapes[k],cut:LOD[k]||[DRAW],back:q===PIECE?8:0,last:k==='mesh'})}
+    sorts.push({...q,name:k,data,from,box,shapes:shapes[k],cut:LOD[k]||[DRAW],back:q===PIECE?8:0,last:k==='mesh'})}
   sorts.sort((a,b)=>a.last-b.last); // the see-through fence goes last
   const vao=gl.createVertexArray(),inst=gl.createBuffer(),pack=new Uint32Array(copies*6);gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,V,gl.STATIC_DRAW);[[3,0],[3,12],[1,24]].forEach(([n,o],i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,28,o)});
@@ -2787,8 +2820,8 @@ void main(){
   const tex=gl.createTexture(),way=WAY;gl.bindTexture(gl.TEXTURE_2D,tex);for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
   // Materials: two stacks of pictures, grey until racing-track.js has arrived. Then the sheet of names and this frame's shadows
   const MATN=8,MATS=512,aniso=gl.getExtension('EXT_texture_filter_anisotropic'),soften=T=>{gl.texParameteri(T,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameterf(T,aniso.TEXTURE_MAX_ANISOTROPY_EXT,phone?2:8)};
-  const gridT=gl.createTexture(),panT=gl.createTexture();let sky3=0;gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gridT);flood=flood||lightGrid();
-  gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RGBA16F,flood.GA,GB,GC,0,gl.RGBA,gl.FLOAT,flood.D);for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.REPEAT],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,a,b);
+  const gridT=gl.createTexture(),panT=gl.createTexture();let sky3=0;gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gridT);flood=flood||lightGrid();const open3=lightGrid(true);
+  gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RGBA16F,open3.GA,GB,GC,0,gl.RGBA,gl.FLOAT,open3.D);for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.REPEAT],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,a,b);
   gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,panT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   const stack=(unit,col)=>{const x=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D_ARRAY,x);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,10,gl.RGBA8,MATS,MATS,MATN);soften(gl.TEXTURE_2D_ARRAY);
     const q=make(MATS,MATS,g=>{g.fillStyle=col;g.fillRect(0,0,MATS,MATS)});for(let i=0;i<MATN;i++)gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,MATS,MATS,1,gl.RGBA,gl.UNSIGNED_BYTE,q);gl.generateMipmap(gl.TEXTURE_2D_ARRAY);return x};
@@ -2800,7 +2833,28 @@ void main(){
         for(let j=0;j<MATN;j++){g.drawImage(m,0,-j*MATS);gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,j,MATS,MATS,1,gl.RGBA,gl.UNSIGNED_BYTE,q)}gl.generateMipmap(gl.TEXTURE_2D_ARRAY);gl.activeTexture(gl.TEXTURE0)}
       delete window.TRACKMATS}catch(e){}dressed=true})(); // without the file everything keeps its plain paint
   gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-  const stats={copies,drawn:0,triangles:0,calls:0,culled:0},runs=[];
+  const castT=gl.createTexture(),castF=gl.createFramebuffer(),castB=gl.createBuffer(),kept=new Map(),slots=Array.from({length:CASTS},(_,i)=>i),NOCAST=/^(mesh|cables|flag|pole|mast|grass|tar|gravel|outer|apron|pitlane)/;
+  gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D_ARRAY,castT);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.DEPTH_COMPONENT24,CASTPX,CASTPX,CASTS);
+  gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D_ARRAY,castT);gl.activeTexture(gl.TEXTURE0);
+  for(const[unit,cmp]of[[7,1],[8,0]]){const q=gl.createSampler();for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,cmp?gl.LINEAR:gl.NEAREST],[gl.TEXTURE_MAG_FILTER,cmp?gl.LINEAR:gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.samplerParameteri(q,a,b);
+    if(cmp){gl.samplerParameteri(q,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);gl.samplerParameteri(q,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL)}gl.bindSampler(unit,q)}
+  const shade3=program(VS,`#version 300 es
+precision highp float;void main(){}`),ring=(a,b)=>{let d=b-a;if(d>lap/2)d-=lap;if(d<-lap/2)d+=lap;return d}; // ring: how far b is ahead of a on the lap
+  const bake=(m,slot)=>{ // what the lamps of mast m see
+    const[at,x]=flood.masts[m],u=shade3.u;gl.bindFramebuffer(gl.FRAMEBUFFER,castF);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,castT,0,slot);gl.drawBuffers([gl.NONE]);
+    gl.viewport(0,0,CASTPX,CASTPX);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(shade3.p);gl.uniform1i(u.way,0);gl.uniform4f(u.cam,at,lap,CAMH,0);gl.uniform1f(u.laps,N);gl.uniform4f(u.lampAt,at*SEG/270,x*ROAD/270,0,1);gl.uniform1f(u.t,0);
+    gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,3);gl.bindBuffer(gl.ARRAY_BUFFER,castB);stats.baked++;
+    for(const s of sorts){if(NOCAST.test(s.name))continue;const m3=s.shapes[s.name==='person'?Math.min(1,s.shapes.length-1):0],parts=[];let n=0;
+      for(let k=-32-s.back;k<=32;k++){const c=mod(at+k,lap)*2,a=s.from[c],b=s.from[c+2];if(b>a){parts.push(s.data.subarray(a*6,b*6));n+=b-a}}if(!n)continue;
+      const all=new Uint32Array(n*6);let o=0;for(const q of parts){all.set(q,o);o+=q.length}gl.bufferData(gl.ARRAY_BUFFER,all,gl.STREAM_DRAW);gl.uniform1i(u.kind,s.kind);
+      gl.vertexAttribPointer(3,4,gl.FLOAT,false,24,0);gl.vertexAttribPointer(4,4,gl.UNSIGNED_BYTE,true,24,16);gl.vertexAttribPointer(5,4,gl.UNSIGNED_BYTE,true,24,20);gl.drawElementsInstanced(gl.TRIANGLES,m3.n,gl.UNSIGNED_INT,m3.s,n)}
+    gl.disable(gl.POLYGON_OFFSET_FILL);gl.bindFramebuffer(gl.FRAMEBUFFER,null)};
+  const posts=new Float32Array(CASTS*4),lampsNear=first=>{ // the masts in range, each with its map; no more than one new map a picture, unless most are missing
+    const want=[];flood.masts.forEach(([i],m)=>{const d=ring(first,i);if(d>-22&&d<176)want.push([d,m])});want.sort((a,b)=>a[0]-b[0]);want.length=Math.min(want.length,CASTS);
+    const ids=new Set(want.map(w=>w[1]));for(const[m,s]of kept)if(!ids.has(m)){kept.delete(m);slots.push(s)}
+    let missing=want.filter(w=>!kept.has(w[1]));if(missing.length<5)missing=missing.slice(0,1);for(const[,m]of missing){const s=slots.pop();kept.set(m,s);bake(m,s)}
+    let n=0;for(const[,m]of want)if(kept.has(m)){const[i,x]=flood.masts[m];posts.set([i*SEG/270,x*ROAD/270,kept.get(m),0],n++*4)}return n};
+  const stats={copies,baked:0,drawn:0,triangles:0,calls:0,culled:0},runs=[];
   // What can be seen of stretch n of the view. Errs on the side of drawing: the reach of the largest copy counts for its whole cell
   const shows=(box,o,n,frac,camY,pan)=>{
     const reach=box[o+2],k=Math.ceil(reach/SEG)+1,a=Math.max(0,n-k),b=Math.min(DRAW,n+1+k),far=(n+1-frac)*SEG+reach,near=(n-frac)*SEG-reach;
@@ -2815,23 +2869,55 @@ void main(){
         if(shows(s.box,c*4,n,frac,camY,pan)){if(lean>1&&i===2&&s.kind===0)for(let j=a;j<b;j+=2){pack.set(s.data.subarray(j*6,j*6+6),o);o+=6}else{pack.set(s.data.subarray(a*6,b*6),o);o+=(b-a)*6}}else stats.culled+=b-a}
       n0=n1;if(o>start)runs.push([s,m,start*4,(o-start)/6])})}
     return o};
+  /* Ambient occlusion. The 3D picture is drawn off screen with four samples a pixel, and its depth is kept. From that, every
+     point looks at twelve places around it: what rises above its surface nearby takes away light from the sky. It is smoothed
+     without crossing edges, and bright things, which shine by themselves or in full light, are left alone. */
+  const QUAD=`#version 300 es
+void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}`,DEEP3=`#version 300 es
+precision highp float;uniform highp sampler2D deep,pic,ao;uniform vec4 lens;uniform vec2 size;uniform float reach;out vec4 o;
+float far(ivec2 p){return 24000000./(40300.-(texelFetch(deep,clamp(p,ivec2(0),ivec2(size)-1),0).r*2.-1.)*39700.);}
+vec3 at(ivec2 p){float z=far(p);vec2 u=(vec2(p)+.5)/size;return vec3((u.x-lens.x)*z/(${CAMD}*lens.z),-((1.-u.y)-lens.y)*z/(${CAMD}*lens.w),z);}
+`;
+  const aoP=program(QUAD,DEEP3+`void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec3 c=at(p);if(c.z>26000.){o=vec4(1.);return;}
+  vec3 l=c-at(p-ivec2(1,0)),r=at(p+ivec2(1,0))-c,d=c-at(p-ivec2(0,1)),u=at(p+ivec2(0,1))-c;vec3 n=normalize(cross(abs(l.z)<abs(r.z)?l:r,abs(d.z)<abs(u.z)?d:u));if(dot(n,c)>0.)n=-n;
+  float rad=clamp(reach*${CAMD}*lens.z*size.x/c.z,2.5,size.x*.09),a=6.2832*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),s=0.;
+  for(int i=0;i<12;i++){float k=(float(i)+.5)/12.,b=a+float(i)*2.39996;vec3 v=at(p+ivec2(round(vec2(cos(b),sin(b))*rad*k)))-c;float q=dot(v,v);s+=max(dot(v,n)-.004*c.z-3.,0.)/(q*.5/reach+reach*.12)*max(1.-q/(reach*reach*2.2),0.);}
+  float big=reach*4.5,rb=min(rad*4.5,size.x*.2),s2=0.;for(int i=0;i<12;i++){float k=(float(i)+.7)/12.,b=a*1.7+float(i)*2.39996+1.;vec3 v=at(p+ivec2(round(vec2(cos(b),sin(b))*rb*k)))-c;float q=dot(v,v);s2+=max(dot(v,n)-.006*c.z-20.,0.)/(sqrt(q)+40.)*max(1.-q/(big*big*1.4),0.);}
+  o=vec4(max(1.-s/12.*1.5,0.)*max(1.-s2/12.*1.5,.15),0.,0.,1.);}`),lastP=program(QUAD,COLOUR.replace(/^/,DEEP3)+`void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 c=texelFetch(pic,p,0);float z=far(p),s=0.,w=0.;
+  for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){ivec2 q=clamp(p+ivec2(x,y),ivec2(0),ivec2(size)-1);float k=1./(1.+abs(far(q)-z)*60./z);s+=texelFetch(ao,q,0).r*k;w+=k;}
+  float m=mix(.14,1.,s/w);m=mix(m,1.,smoothstep(14000.,26000.,z));float l=max(c.r,max(c.g,c.b));vec3 lit=toScreen(toLin(c.rgb)*mix(m,1.,smoothstep(.55,.9,l)));float bare=(1.-c.a)*(1.-pow(m,.4545));o=vec4(lit,c.a+bare);}`);
+  const msF=gl.createFramebuffer(),msC=gl.createRenderbuffer(),msD=gl.createRenderbuffer(),flF=gl.createFramebuffer(),flC=gl.createTexture(),flD=gl.createTexture(),aoF=gl.createFramebuffer(),aoT=gl.createTexture(),none=gl.createVertexArray();let tw=0,th=0;
+  const put2=(unit,x)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,x)},target=(w,h)=>{
+    if(w!==tw||h!==th){tw=w;th=h;const n=Math.min(4,gl.getParameter(gl.MAX_SAMPLES));
+      gl.bindRenderbuffer(gl.RENDERBUFFER,msC);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.RGBA8,w,h);gl.bindRenderbuffer(gl.RENDERBUFFER,msD);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.DEPTH_COMPONENT24,w,h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,msF);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,msC);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,msD);
+      const T=(x,i,f,y)=>{put2(9,x);gl.texImage2D(gl.TEXTURE_2D,0,i,w,h,0,f,y,null);for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b)};
+      T(flC,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);T(flD,gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT);T(aoT,gl.R8,gl.RED,gl.UNSIGNED_BYTE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,flF);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,flC,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,flD,0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,aoF);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,aoT,0);gl.activeTexture(gl.TEXTURE0)}
+    gl.bindFramebuffer(gl.FRAMEBUFFER,msF)},
+  finish=(w,h)=>{
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,msF);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,flF);gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+    gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(none);put2(9,flD);put2(10,flC);put2(11,aoT);
+    for(const[q,f]of[[aoP,aoF],[lastP,null]]){gl.bindFramebuffer(gl.FRAMEBUFFER,f);if(f)put2(11,null);else put2(11,aoT);gl.useProgram(q.p);gl.uniform1i(q.u.deep,9);gl.uniform1i(q.u.pic,10);gl.uniform1i(q.u.ao,11);gl.uniform4f(q.u.lens,.5,hor/H,U/W,U/H);gl.uniform2f(q.u.size,w,h);gl.uniform1f(q.u.reach,260);if(f&&lean>1){gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.clearColor(0,0,0,0)}else gl.drawArrays(gl.TRIANGLES,0,3)}
+    gl.activeTexture(gl.TEXTURE0);gl.enable(gl.DEPTH_TEST);gl.bindVertexArray(null)};
   const paint=(first,frac,camY)=>{
     if(gl.isContextLost()){field=null;return null}
     const sc=LEANPX[lean],w=Math.ceil(main.canvas.width*sc),h=Math.ceil(main.canvas.height*sc);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
-    gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,DRAW+1,1,0,gl.RGBA,gl.FLOAT,way);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,DRAW+1,1,0,gl.RGBA,gl.FLOAT,way);gl.bindVertexArray(vao);const np=lean<2?lampsNear(first):0;target(w,h);gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     if(shadeW){gl.activeTexture(gl.TEXTURE4);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sumC);gl.activeTexture(gl.TEXTURE0)}
     const q=sunAt(),L=keyLight();
     const S2=openStorm();if(sky3!==S2.serial){sky3=S2.serial;gl.activeTexture(gl.TEXTURE6);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,...PANO,0,gl.RGBA,gl.UNSIGNED_BYTE,S2.pano);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0)}
     for(const g of[main3]){const u=g.u;gl.useProgram(g.p);gl.uniform1i(u.grid,5);gl.uniform1i(u.pano,6);gl.uniform3fv(u.sh,LIT[1].sh);gl.uniform1f(u.swing,swing());gl.uniform1f(u.laps,N);gl.uniform1i(u.way,0);gl.uniform4f(u.cam,first+frac,lap,camY,frac);gl.uniform4f(u.lens,.5,hor/H,U/W,U/H);gl.uniform2f(u.size,w,h);gl.uniform1f(u.pan,S.p.x*ROAD);
-      gl.uniform1i(u.mats,1);gl.uniform1i(u.relief,2);gl.uniform1i(u.signs,3);gl.uniform1i(u.dusk,4);gl.uniform2f(u.thrift,sc,lean>1?1:0);{const k=.36/px/sc;gl.uniform4f(u.dusks,k/sumC.width,k/sumC.height,-shadeY*.36/sumC.height,0)}
+      gl.uniform1i(u.mats,1);gl.uniform1i(u.relief,2);gl.uniform1i(u.signs,3);gl.uniform1i(u.dusk,4);gl.uniform2f(u.thrift,sc,lean>1?1:0);gl.uniform1i(u.lampS,7);gl.uniform1i(u.castD,8);gl.uniform1i(u.posts,np);gl.uniform4fv(u.post,posts);gl.uniform1f(u.lampK,flood.k);gl.uniform4f(u.lampAt,0,0,0,0);{const k=.36/px/sc;gl.uniform4f(u.dusks,k/sumC.width,k/sumC.height,-shadeY*.36/sumC.height,0)}
       if(g===main3){gl.uniform1f(u.t,calm?0:S.t%5236+.01);gl.uniform1f(u.cheer,calm?0:S.cheer||0);gl.uniform1f(u.mine,mod(S.p.d,LEN)/SEG);gl.uniform3fv(u.L,L);{const m=air();gl.uniform3fv(u.up,m.up);gl.uniform3fv(u.key,LAMPWHITE);gl.uniform3fv(u.fog0,m.fog[0].map(v=>v/255));gl.uniform3fv(u.fog1,m.fog[1].map(v=>v/255))}gl.uniform2f(u.sunx,(W/2+q.x)*w/W,q.f*w/W)}}
     stats.drawn=stats.triangles=stats.calls=0;
     gl.useProgram(main3.p);gl.bindVertexArray(vao);const used=choose(first,frac,camY);gl.bindBuffer(gl.ARRAY_BUFFER,inst);gl.bufferData(gl.ARRAY_BUFFER,pack.subarray(0,used),gl.STREAM_DRAW);
+    gl.uniform1i(main3.u.kind,9);gl.vertexAttribPointer(3,4,gl.FLOAT,false,24,0);gl.vertexAttribPointer(4,4,gl.UNSIGNED_BYTE,true,24,16);gl.vertexAttribPointer(5,4,gl.UNSIGNED_BYTE,true,24,20);gl.drawArrays(gl.TRIANGLES,0,(DRAW-1)*6);stats.calls++;
     for(const[s,m,o,n]of runs){gl.uniform1i(main3.u.kind,s.kind);if(s.last){gl.enable(gl.BLEND);gl.depthMask(false)}
       gl.vertexAttribPointer(3,4,gl.FLOAT,false,24,o);gl.vertexAttribPointer(4,4,gl.UNSIGNED_BYTE,true,24,o+16);gl.vertexAttribPointer(5,4,gl.UNSIGNED_BYTE,true,24,o+20);
       gl.drawElementsInstanced(gl.TRIANGLES,m.n,gl.UNSIGNED_INT,m.s,n);stats.drawn+=n;stats.triangles+=n*m.n/3;stats.calls++}
-    gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.depthMask(true);return cv;
+    gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.depthMask(true);finish(w,h);return cv;
   };
   return{paint,stats,get dressed(){return dressed}};
 }
@@ -3002,7 +3088,7 @@ function gather(view,frac){
   for(const v of view){const z=(v.n-frac)*SEG;
     for(const o of v.s.items){const k=CAST[o.k];if(o.x<(v.s.wall?1.9:3.2))casters.push({x:o.x*ROAD,z,w:o.w,h:o.w*k.r,b:0,o:k.o})}
     const t=v.s.stand?.[0];if(t&&v.s.i%3===0){const q=SHAPE[t.k];casters.push({x:-(q.x0+q.x1)/2*ROAD,z,w:(q.x1-q.x0)*ROAD,h:q.top*.6,b:0,o:flat})} // those on the right throw theirs away from the track
-    if(field&&v.s.wall&&!t&&v.s.i%2===0)casters.push({x:-FENCE[0]*ROAD,z,w:34,h:FENCE[1],b:0,o:flat}); // fence posts lay thin lines across the road
+    if(field&&lean>1&&v.s.wall&&!t&&v.s.i%2===0)casters.push({x:-FENCE[0]*ROAD,z,w:34,h:FENCE[1],b:0,o:flat}); // fence posts lay thin lines across the road
     if(v.s.i===2){for(const q of[-1,1])casters.push({x:q*ROAD*1.18,z,w:140,h:ROAD*.95,b:0,o:flat});casters.push({x:0,z,w:ROAD*2.43,h:ROAD*.24,b:ROAD*.95,o:flat})}}
   const cam=S.p.d-PZ;
   if(course&&flood){const all=casters;casters=[];for(const o of all){if(o.h>1100||o.z>15000)continue;const[m]=castBy(o.x,cam+o.z,1,true);if(m)casters.push({...o,by:m})}}

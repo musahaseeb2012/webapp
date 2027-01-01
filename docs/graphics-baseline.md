@@ -164,3 +164,24 @@ the work: git tag `before-overhaul`, commit a1f3ab4.
 Found in the audit and still to do: trees are smooth lumps without branches or leaves; the 3D trackside neither casts real shadows
 nor has screen-space occlusion; puddles and lamp reflections are too smooth and blob-like; tyres and brakes are hard to make out
 inside the rear arches; the coast road's scenery is painted pictures; no GPU here, so frame rates on real hardware are unmeasured.
+
+## Overhaul, stage 2: floodlight shadows and ambient occlusion, 1 January 2027
+
+`docs/stage2-before-after.jpg`: same places and settings at 1280 x 720, Ultra, before (left) and after (right). The top row is a
+still at segment 420, where a billboard beside a mast throws a shadow across the track. Checkpoint before the work: commit 50e02b6.
+
+| Scene | Draw calls | Triangles |
+| --- | --- | --- |
+| Circuit 0 | 70 to 73 | 1,738,793 to 1,739,173 |
+| Circuit 4 | 72 to 75 | 1,810,019 to 1,810,399 |
+| Circuit 8 | 64 to 67 | 1,636,967 to 1,637,347 |
+| Coast 2 | 8 | 322,915, and the picture is identical |
+
+These counts leave out the shadow maps, which are drawn once per mast as it comes into range. Time per picture at 960 x 600,
+software rendering without a graphics chip: Ultra 807 to 1,380 ms, High 523 to 833 ms. Real graphics cards are unmeasured.
+
+Checked by switching each effect off and comparing: the differences follow the barriers, stands, trees and people.
+
+Limits: Medium and Low have neither effect. The crowd's shadows do not move with its waving. Flags, masts, cables and the wire mesh
+cast none. Cars keep their own separate shadows, and neither cast onto nor are darkened by the 3D trackside. Very thin shadows far
+away can break into dashes. Ambient occlusion only knows what is in the picture.
