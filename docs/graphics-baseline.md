@@ -47,3 +47,21 @@ rendering is limited by pixels, not by calls. The gain on real devices has not b
 
 Still to do: the stands, walls, road edges and rivals are painted on a 2D canvas (about 480 images a picture). That is
 now the largest count, and those surfaces cannot take 3D light or shadow until they are drawn by WebGL.
+
+## New endurance cars, 1 January 2027
+
+The same ten frozen moments of the Grand Prix. The coast road is unchanged: all ten pictures identical to the last pixel.
+
+| Grand Prix | Before | After |
+|---|---|---|
+| Draw calls, average* | 41 | 41 |
+| Triangles, average* | 938,799 | 1,318,390 (1,229,563-1,451,257) |
+| Player's car, triangles | 149,840 | 238,470 |
+| Rival in the middle distance, triangles | a photograph | about 82,400 |
+| Reflection faces filmed per picture at speed | 6 | 2.5 |
+| Close pack with three live rivals, draw calls* | 41 | 44 |
+| Close pack with three live rivals, triangles* | 891,845 | 1,728,329 |
+
+*In these frozen scenes the new version films no reflection faces, because nothing moves. In motion add 2 or 3 draw calls.
+The close pack is heavier by design. If a device cannot keep up, `lighten` turns live cars back into photographs. In
+software rendering the close pack took about 2.3 s a picture against 1.8 s before; no real graphics card has been measured.
