@@ -18,6 +18,7 @@ const path = require('path'), { chromium, devices } = require('playwright');
   if (phone) { const [x, y] = await page.evaluate(() => { const e = document.getElementById('pG').getBoundingClientRect(); return [e.x + e.width / 2, e.y + e.height / 2]; }), cdp = await page.context().newCDPSession(page); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await page.waitForTimeout(8000); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
   else { await gas(1); await page.waitForTimeout(8000); const x = (await state()).x; await page.keyboard.down('ArrowRight'); await page.waitForTimeout(1500); await page.keyboard.up('ArrowRight'); ok('steering moves the car', (await state()).x > x); await gas(0); }
   s = await state(); ok(`gas drives the car (${Math.round(s.v / 12000 * 260)} km/h)`, s.v > 300 && s.d > d0);
+  if (track) { await page.waitForFunction(() => racing.field, null, { timeout: 60000 }).catch(() => {}); ok('the 3D stadium is drawn, whatever the quality', await page.evaluate(() => !!racing.field && racing.field.drawn > 500)); }
   if (out) await page.screenshot({ path: path.join(out, `play-${track}${phone ? '-phone' : ''}.png`) });
   await page.evaluate(() => document.getElementById('bPause').click()); const a = await state(); await page.waitForTimeout(700); const b = await state(); ok('pause holds the race', a.d === b.d);
   await page.evaluate(() => document.getElementById('bResume').click()); await page.waitForTimeout(1500); ok('resume continues', (await state()).d !== b.d);

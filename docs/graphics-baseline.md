@@ -185,3 +185,17 @@ Checked by switching each effect off and comparing: the differences follow the b
 Limits: Medium and Low have neither effect. The crowd's shadows do not move with its waving. Flags, masts, cables and the wire mesh
 cast none. Cars keep their own separate shadows, and neither cast onto nor are darkened by the 3D trackside. Very thin shadows far
 away can break into dashes. Ambient occlusion only knows what is in the picture.
+
+## Overhaul, stage 3: wet asphalt, puddles and lamp reflections, 1 January 2027
+
+`docs/stage3-before-after.jpg`: same places and settings at 1280 x 720, Ultra, before (left) and after (right). Checkpoint before the
+work: commit 2e1ba5f. Draw calls and triangles are unchanged (73, 75 and 67 calls in scenes 0, 4 and 8), and the coast road's picture
+is identical. Time per picture at 960 x 600, software rendering, varies too much between runs to show a difference: Ultra 1,332 and
+1,634 ms now, 1,332 and 1,177 ms before.
+
+Also fixed: a browser without a graphics chip lost the 3D stadium and the road shader on the circuit, and showed flat painted stands.
+Both now stay. At 1227 x 913 in software such a browser takes about 160 ms a picture here; with the painted stands it took 42 ms.
+`tools/play-check.js` fails if the 3D stadium is missing at any quality.
+
+Limits: puddles mirror a flat picture of the scene, in which the stands are simpler than the 3D ones. Rain rings are left out at the lowest
+step. The clouds are still a grey dusk, lighter than the reference picture.
