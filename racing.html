@@ -568,6 +568,89 @@ void main(){
     const y=clamp(Math.floor(top*px),0,h-1);c.drawImage(cv,0,y,w,h-y,0,y/px,w/px,(h-y)/px);
   };
 }
+/* The Grand Prix circuit's road: scanned asphalt with water on it. One number, the water level, rises from a damp film between the
+   stones to a puddle that covers them; roughness, relief and colour all follow from it. The floodlights are lit from where
+   their masts stand: what a rough, wet surface makes of a lamp is a long soft streak, and nothing of it is painted. */
+const LAMPN=14;
+function wetRoad(){
+  const cv=document.createElement('canvas'),gl=cv.getContext('webgl2',{alpha:true,antialias:false,depth:false});if(!gl)return null;
+  const MN=256,fields=[soft(4),soft(7),soft(13)],mt=new Uint8Array(MN*MN*4);
+  for(let y=0,i=0;y<MN;y++)for(let x=0;x<MN;x++,i+=4){fields.forEach((f,k)=>mt[i+k]=clamp(128+f(x/MN,y/MN)*110,0,255));mt[i+3]=255}
+  const P=gl.createProgram(),fl=v=>v.toFixed(4);
+  for(const[type,src]of[[gl.VERTEX_SHADER,`#version 300 es
+layout(location=0)in vec4 p;layout(location=1)in vec2 q;layout(location=2)in vec4 more;out vec2 w;out vec2 e;out vec4 fl3;
+void main(){fl3=more;gl_Position=vec4(p.xy*p.z,0.,p.z);w=q;e=vec2(p.w,p.z*1000.);}`],[gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;precision highp sampler2D;${COLOUR}
+in vec2 w;in vec2 e;in vec4 fl3;uniform sampler2D stone,relief,mask,sheet;uniform vec3 screen,key;uniform vec2 tile;uniform float t;uniform vec4 lamp[${LAMPN}];uniform int lamps;out vec4 o;
+// tile: length of the scan, and of the same scan laid a second time so that no tile shows. lamp: across, height over the road, ahead, strength
+float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+vec3 mirror(vec2 q,float lod,float boost){float lim=.5-.75*exp2(lod)/float(textureSize(sheet,0).y);vec3 s=textureLod(sheet,vec2(q.x,clamp(.5*q.y,.002,lim)),lod).rgb;
+  return toLin(s)*(1.+boost*smoothstep(.72,.95,min(s.r,min(s.g,s.b))));}
+vec2 rings(vec2 p){ // rain falling into standing water: a ring per drop, spreading and dying away
+  vec2 g=vec2(0.);for(int k=0;k<2;k++){vec2 q=p/(k==0?62.:41.)+float(k)*7.3,c=floor(q);float r=hash(c+float(k)*19.),a=t*(1.1+r)+r*9.,n=floor(a);a-=n;
+    vec2 d=q-c-.5-.28*(vec2(hash(c+n*1.7),hash(c.yx+n*2.3))*2.-1.);float l=length(d),x=(l-a*.42)*30.;g+=d/max(l,.02)*sin(x)*exp(-x*x*.12)*(1.-a)*step(.35,r);}return g;}
+void main(){
+  vec2 u=w/tile.x,u2=w/tile.y+.37;float mixed=smoothstep(.4,.6,texture(mask,w/vec2(2600.,tile.x*5.)).g);
+  vec3 col=mix(texture(stone,u).rgb,texture(stone,u2).rgb,mixed),b=mix(texture(relief,u).rgb,texture(relief,u2).rgb,mixed);
+  float y=dot(toLin(col),vec3(.3333))*4.,high=clamp(y*.5,0.,1.),far=1./(1.+e.y/6000.),x=w.x/${fl(ROAD)};
+  // Tyres: rubber laid on the racing line, one band a side, worn unevenly. It sheds water too.
+  float l=x-fl3.w,worn=texture(mask,w/vec2(900.,tile.x*17.)).b,band=exp(-pow((abs(l)-.105)/.05,2.))+.5*exp(-l*l/.05);band*=.45+worn*.9;
+  // Water level. Broad hollows, two finer octaves for ragged shores, deeper to the sides where the camber takes it, lower on the line
+  float m=texture(mask,w/vec2(9100.,tile.x*9.)).r*.50+texture(mask,w.yx/vec2(tile.x*6.,5300.)).g*.34+texture(mask,w/vec2(2300.,tile.x*3.)).b*.16;
+  m+=x*x*.045-.05*band;m-=(high-.5)*.05*far;
+  float pool=smoothstep(.588,.612,m),damp=smoothstep(.36,.60,m);
+  // Stones stand out of a thin film, and go under as the water rises
+  float under=mix(.25+.45*damp,1.,pool),r=mix(mix(.52,.29,damp),.045,pool);r=mix(r,r*.86,clamp(band,0.,1.)*(1.-pool));r+=(b.b-.5)*.22*(1.-pool);r=clamp(r,.045,.9);
+  vec2 n2=(b.xy*2.-1.)*1.15*(1.-under*.55)*(1.-pool)*(.35+.65*far);if(pool>.01&&e.y<9000.)n2+=rings(w)*.055*pool*smoothstep(9000.,3000.,e.y);
+  vec3 N=normalize(vec3(n2.x,1.,n2.y)),E=vec3(-e.x,${CAMH}.,-e.y),V=normalize(E);
+  vec2 at=vec2(gl_FragCoord.x/screen.x,clamp((screen.y-gl_FragCoord.y-screen.z)/(screen.y-screen.z),0.,1.));
+  float shade=textureLod(sheet,vec2(at.x,.5+.5*clamp(at.y,.01,.99)),0.).a;
+  // Each floodlight: GGX on the wet surface, widened by the size of the lamp and by the relief too fine to see from here
+  float a=r*r;a=sqrt(a*a+.010*(1.-pool)*(1.-far));float nv=max(dot(N,V),.02),spec=0.;
+  for(int i=0;i<lamps;i++){vec3 L=vec3(lamp[i].x-e.x,lamp[i].y,lamp[i].z-e.y);float d=length(L);L/=d;vec3 h=normalize(L+V);
+    float wide=a+min(190./d,.05),nh=max(dot(N,h),0.),nl=max(dot(N,L),0.),q=nh*nh*(wide*wide-1.)+1.,k=wide*.5,D=wide*wide/(3.14159*q*q)*pow(a/wide,2.);
+    float F=.02+.98*pow(1.-max(dot(V,h),0.),5.),G=1./((nl*(1.-k)+k)*(nv*(1.-k)+k));spec+=D*F*G*.25*nl*lamp[i].w*7.5e6/(d*d+2.e6);}
+  spec*=mix(.55+.75*damp,.12,pool)*(1.-shade*.7); // a puddle mirrors the lamps themselves, below
+  // What the surface mirrors: sharp in a puddle, drawn out towards the viewer and blurred on the film, by its roughness
+  float F=.02+.98*pow(1.-clamp(V.y,0.,1.),5.);vec3 lake=vec3(0.),film=vec3(0.);vec2 q=at+N.xz*vec2(.20,.34);
+  if(pool>.004)lake=mirror(q,.35+2.*(1.-far),9.)*.5+mirror(q+vec2(0.,.004),.35+2.*(1.-far),9.)*.5;
+  if(pool<.996){float S=.34*r,sum=0.,lod=clamp(log2(S*float(textureSize(sheet,0).y)*.5/4.),0.,7.);for(int i=0;i<7;i++){float k=float(i)/3.-1.,g=exp(-k*k*1.8);film+=mirror(at+vec2(n2.x*.10,k*S+n2.y*.08),lod,0.)*g;sum+=g;}film/=sum;}
+  float fp=pool*min(F*1.5+.03,.95),ff=(1.-pool)*min(F*1.25,.55)*(1.-r)*(.45+.55*damp);
+  vec3 up=lake*fp+film*ff+key*min(spec,3.);up=up/(1.+max(up.r,max(up.g,up.b))*.28);
+  // The asphalt itself: lit by the grid, darker where water fills its pores, black where rubber lies
+  float light=max(0.,fl3.y+x*.5*(fl3.z-fl3.x)+x*x*(.5*(fl3.z+fl3.x)-fl3.y)),body=mix(1.,y,.75*(1.-pool*.7))*(.42+.5*min(light,1.25));
+  body*=mix(.74,.30,max(damp*.45,pool))*(1.-.38*clamp(band,0.,1.));body*=1.-.25*smoothstep(.006,.002,abs(abs(x)-.335))*far; // the joint between two laid strips
+  body*=1.+.9*max(dot(normalize(vec3(n2.x*3.,1.,n2.y*3.)),vec3(0.,.75,-.66))-.75,-.4)*(1.-pool)*far;
+  float keep=pow(clamp(body*(1.-fp-ff),0.,1.),.4545);o=vec4(min(toScreen(up),vec3(.94)),1.-keep);
+}`]]){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(P,o)}
+  gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS)){console.warn(gl.getProgramInfoLog(P));return null}gl.useProgram(P);
+  const u=k=>gl.getUniformLocation(P,k),an=gl.getExtension('EXT_texture_filter_anisotropic'),tex=(unit,src,w,h,wrap=gl.REPEAT)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    if(src){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,src);gl.generateMipmap(gl.TEXTURE_2D)}
+    for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,wrap],[gl.TEXTURE_WRAP_T,wrap]])gl.texParameteri(gl.TEXTURE_2D,a,b);
+    if(an&&unit<2)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(16,gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))};
+  tex(0,new Uint8Array([137,137,137,255]),1,1);tex(1,new Uint8Array([128,128,128,255]),1,1);tex(2,mt,MN,MN);tex(3,null,0,0,gl.CLAMP_TO_EDGE);['stone','relief','mask','sheet'].forEach((k,i)=>gl.uniform1i(u(k),i));
+  let laid=false;const lay3=async()=>{laid=true;try{for(const[i,k]of['colour','relief'].entries()){const m=new Image();m.src=window.TRACKMATS[k];await m.decode();const n=window.TRACKMATS.size,q=make(n,n,g=>g.drawImage(m,0,-7*n));
+    gl.activeTexture(gl.TEXTURE0+i);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,q);gl.generateMipmap(gl.TEXTURE_2D)}draw3.scanned=true}catch(e){console.warn('asphalt',e)}}; // 7: asphalt_pit_lane, the last of the eight scans
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());const buf=new Float32Array(DRAW*60),lp=new Float32Array(LAMPN*4);gl.bufferData(gl.ARRAY_BUFFER,buf.byteLength,gl.DYNAMIC_DRAW);
+  [[4,0],[2,16],[4,24]].forEach(([n,o],l)=>{gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,40,o)});
+  const U3={screen:u('screen'),key:u('key'),tile:u('tile'),t:u('t'),lamp:u('lamp'),lamps:u('lamps')},whole=n=>LEN/Math.round(LEN/n);
+  const draw3=(view,top,sheet)=>{
+    if(gl.isContextLost())return;if(!laid&&window.TRACKMATS)lay3();
+    const w=Math.ceil(W*px),h=Math.ceil(H*px);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h)}
+    const f=U*CAMD;let n=0,k=0;const pools=at=>flood?[-1,0,1].map(x=>floodAt(at/SEG,x)[1]):[1,1,1];
+    const pt=(x,y,z,wx,wz,m,l)=>{buf.set([x/W*2-1,1-y/H*2,z/1000,(x-W/2)*z/f,wx,wz,m[0],m[1],m[2],l],n);n+=10};
+    for(const v of view){const{a,e}=v;
+      if(v.s.masts&&k<LAMPN)for(const x of v.s.masts){const z=CAMD/a.s;if(z<200||k>=LAMPN)continue;lp.set([(a.x+a.w*x-W/2)*z/f,3.5*MASTH,z,smooth(37500,29000,z)],k++*4)}
+      if(!v.vis)continue;const end=y=>{const t=(a.y-y)/(a.y-e.y),z=1/lerp(1/v.z1,1/v.z2,t);return[lerp(a.x,e.x,t),y,lerp(a.w,e.w,t),z]};
+      const[x1,y1,w1,z1]=end(v.low),[x2,y2,w2,z2]=end(e.y),g0=v.s.i*SEG-v.z1,g1=g0+z1,g2=g0+z2,f1=pools(g1),f2=pools(g2),l0=v.s.line||0,l9=segs[(v.s.i+1)%N].line||0,at=g=>lerp(l0,l9,clamp(g/SEG-v.s.i,0,1)),l1=at(g1),l2=at(g2);
+      pt(x1-w1,y1,z1,-ROAD,g1,f1,l1);pt(x1+w1,y1,z1,ROAD,g1,f1,l1);pt(x2-w2,y2,z2,-ROAD,g2,f2,l2);
+      pt(x2-w2,y2,z2,-ROAD,g2,f2,l2);pt(x1+w1,y1,z1,ROAD,g1,f1,l1);pt(x2+w2,y2,z2,ROAD,g2,f2,l2)}
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,buf.subarray(0,n));gl.uniform3f(U3.screen,w,h,top*px);gl.uniform3fv(U3.key,LAMPWHITE);gl.uniform2f(U3.tile,whole(810),whole(1290));gl.uniform1f(U3.t,S.t%600);gl.uniform4fv(U3.lamp,lp);gl.uniform1i(U3.lamps,k);
+    gl.activeTexture(gl.TEXTURE3);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,sheet);gl.generateMipmap(gl.TEXTURE_2D);
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,n/10);
+    const y=clamp(Math.floor(top*px),0,h-1);c.drawImage(cv,0,y,w,h-y,0,y/px,w/px,(h-y)/px)};
+  return draw3;
+}
 function shade(hex,k){const n=parseInt(hex.slice(1),16);return'rgb('+[n>>16,n>>8&255,n&255].map(v=>Math.round(k<0?v*(1+k):v+(255-v)*k))+')'}
 // Rear view of a coupe in a 360 x 230 box. turn: -1..1 leans the cabin into the corner.
 function car(g,col,turn,brake){
@@ -1879,7 +1962,7 @@ function draw(dt){
       if(s.stand[0]?.k==='pits'){strip('#6f787b',a.x-a.w*1.95,a.x-a.w*1.02,Y1,e.x-e.w*1.95,e.x-e.w*1.02,Y2);strip('#f3ead6',a.x-a.w*1.14,a.x-a.w*1.11,Y1,e.x-e.w*1.14,e.x-e.w*1.11,Y2)}
       if(Math.abs(s.curve)>1.6)quad(odd?'#e63422':'#fff7e8',a.x,Y1,a.w*1.1,e.x,Y2,e.w*1.1);
     }else quad(odd?'#e63422':'#fff7e8',a.x,Y1,a.w*1.1,e.x,Y2,e.w*1.1);
-    quad(odd?'#5b6a70':'#617177',a.x,Y1,a.w,e.x,Y2,e.w);
+    quad(s.zone==='c'?'#68696b':odd?'#5b6a70':'#617177',a.x,Y1,a.w,e.x,Y2,e.w);
     for(const[o,k]of[[.9,.12],[.95,.16],[.98,.2]])for(const d of[-1,1])strip(`rgba(4,16,24,${k})`,a.x+d*a.w*o,a.x+d*a.w,Y1,e.x+d*e.w*o,e.x+d*e.w,Y2); // where the road meets the raised kerb
     if(s.zone==='s')strip('rgba(4,16,24,.22)',a.x+a.w*1.26,a.x+a.w*1.32,Y1,e.x+e.w*1.26,e.x+e.w*1.32,Y2);
     if(s.i<3)for(let k=0;k<12;k++){const f=q=>-1+(k+q)/6;strip((k+s.i)%2?'#10242b':'#fff',a.x+a.w*f(0),a.x+a.w*f(1),Y1,e.x+e.w*f(0),e.x+e.w*f(1),Y2)}
@@ -2000,8 +2083,9 @@ function reflectScene(view,frac,bySeg,h,top){
   for(let i=view.length-1;i>=0;i--){
     const{s,a,e,n}=view[i];if(built[i]&&slab===4){rg.setTransform(k,0,0,k,0,-top*k);stand(rg,built[i],-1)}
     if(course&&s.masts){rg.setTransform(k,0,0,k,0,-top*k);for(const x of s.masts){const X=a.x+a.w*x,z=a.s*U,Y=a.y+3.5*MASTH*z,q=MASTH*.85*z,r=clamp(q*2.6,U*.03,U*.4);if(X<-r||X>W+r)continue;
-      rg.fillStyle='#3e4144';rg.fillRect(X-q*.05,a.y,Math.max(1,q*.1),Y-a.y);rg.globalCompositeOperation='lighter';rg.drawImage(GLARE,X-r,Y-r,r*2,r*2);rg.fillStyle='#fff';rg.fillRect(X-q*.45,Y-q*.18,q*.9,q*.36);{const t=(Y-a.y)*.62,b=Math.max(5,q*1.05);rg.drawImage(STREAK,X-b,Y-t,b*2,t*2);rg.globalAlpha=1}rg.globalCompositeOperation='source-over';
-      rg.fillStyle='#fff';rg.fillRect(X-Math.max(1.5,q*.48),Y-Math.max(1.5,q*.22),Math.max(3,q*.96),Math.max(3,q*.44))}}
+      rg.fillStyle='#3e4144';rg.fillRect(X-q*.05,a.y,Math.max(1,q*.1),Y-a.y);rg.globalCompositeOperation='lighter';rg.drawImage(GLARE,X-r,Y-r,r*2,r*2);if(!road?.wet){rg.fillStyle='#fff';rg.fillRect(X-q*.45,Y-q*.18,q*.9,q*.36)}{const t=(Y-a.y)*.62,b=Math.max(5,q*1.05);if(!road?.wet)rg.drawImage(STREAK,X-b,Y-t,b*2,t*2);rg.globalAlpha=1}rg.globalCompositeOperation='source-over';
+      rg.fillStyle='#fff';if(road?.wet&&q>7){rg.fillStyle='#17191b';rg.fillRect(X-q*.5,Y-q*.2,q,q*.4);rg.fillStyle='#fff';for(let j=0;j<12;j++)rg.fillRect(X+q*((j%6)*.16-.47),Y+q*(j<6?-.18:.02),q*.14,q*.16)}
+      else rg.fillRect(X-Math.max(1.5,q*.48),Y-Math.max(1.5,q*.22),Math.max(3,q*.96),Math.max(3,q*.44))}}
     if((n-frac)*SEG<PZ*.55)continue;
     for(const o of s.items){const x=a.x+a.w*o.x;flip(a.y);if(course&&(o.k==='cypress'||o.k==='pine'))continue; // they stand behind the fence, and only ever showed up as green patches
       hang(o.k==='rock'&&rocks?rocks[(s.i*7+(s.i>>3))%ROCKS][2]:look(o.k,s.i),x,a.y,o.w*a.s*U)}
@@ -2831,7 +2915,7 @@ void main(){
   (async()=>{try{await new Promise((ok,no)=>{const s=document.createElement('script');s.src='racing-track.js';s.onload=ok;s.onerror=no;document.head.append(s);setTimeout(no,25000)});
       for(const[i,k]of['colour','relief'].entries()){const m=new Image();m.src=window.TRACKMATS[k];await m.decode();const q=make(MATS,MATS,()=>{}),g=q.getContext('2d',{willReadFrequently:true});gl.activeTexture(gl.TEXTURE1+i);gl.bindTexture(gl.TEXTURE_2D_ARRAY,stacks[i]);
         for(let j=0;j<MATN;j++){g.drawImage(m,0,-j*MATS);gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,j,MATS,MATS,1,gl.RGBA,gl.UNSIGNED_BYTE,q)}gl.generateMipmap(gl.TEXTURE_2D_ARRAY);gl.activeTexture(gl.TEXTURE0)}
-      delete window.TRACKMATS}catch(e){}dressed=true})(); // without the file everything keeps its plain paint
+      if(!road?.wet)delete window.TRACKMATS}catch(e){}dressed=true})(); // without the file everything keeps its plain paint
   gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   const castT=gl.createTexture(),castF=gl.createFramebuffer(),castB=gl.createBuffer(),kept=new Map(),slots=Array.from({length:CASTS},(_,i)=>i),NOCAST=/^(mesh|cables|flag|pole|mast|grass|tar|gravel|outer|apron|pitlane)/;
   gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D_ARRAY,castT);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.DEPTH_COMPONENT24,CASTPX,CASTPX,CASTS);
@@ -3378,7 +3462,7 @@ function begin(d){
   if(!course)getCar();
   const jobs=[...[0,1,2,3,4,5].map(i=>()=>{flames[i]=flame(i)}),()=>{skin=paintMaps()},()=>{garage=openGarage()}],made=[];
   for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
-  jobs.push(()=>{road=asphalt()},()=>{if(!phone)smear=openSmear()}); // motion blur is the dearest step, and a small screen hardly shows it
+  jobs.push(()=>{const dry=asphalt(),wet=TRACKS[1]&&wetRoad();road=dry&&((v,t,s)=>(course&&wet||dry)(v,t,s));if(road)road.wet=wet},()=>{if(!phone)smear=openSmear()}); // motion blur is the dearest step, and a small screen hardly shows it
   jobs.push(()=>{field=openField()},()=>{spray=openSpray()},()=>{film=openFilm()},()=>{ready=true;retune();stock(course)});
   (function next(){const j=jobs.shift();busy=!!j||asked.includes(1);if(j)setTimeout(()=>{j();next()},20)})();
 }
