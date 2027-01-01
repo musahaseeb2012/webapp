@@ -1,4 +1,7 @@
 {
+  "enabledPlugins": {
+    "context7@claude-plugins-official": false
+  },
   "extraKnownMarketplaces": {
     "claude-plugins-official": {
       "source": {
@@ -6,8 +9,5 @@
         "repo": "anthropics/claude-plugins-official"
       }
     }
-  },
-  "enabledPlugins": {
-    "context7@claude-plugins-official": true
   }
 }

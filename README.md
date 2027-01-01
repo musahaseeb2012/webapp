@@ -93,8 +93,8 @@ A simple and elegant to-do list web application built with vanilla HTML, CSS, an
 
 Development only: the game loads none of this.
 
-- `.mcp.json`: Chrome DevTools and Playwright for Claude Code, started by `tools/mcp-browser.js` (pinned versions, usage statistics off).
-- `.claude/settings.json`: the Context7 plugin, for up-to-date library documentation.
+- `.mcp.json`: three servers for Claude Code. Context7 gives up-to-date library documentation, without an account. Chrome DevTools and Playwright are started by `tools/mcp-browser.js` (pinned versions, usage statistics off).
+- `.claude/settings.json`: the Context7 plugin, installed but off, because it needs a sign-in. To use it instead, enable it and remove `context7` from `.mcp.json`.
 - `spectorjs` (run `npm install`): records every WebGL call in a picture. Load `node_modules/spectorjs/dist/spector.bundle.js` in the page.
 - `tools/gl-probe.js`: FPS, draw calls and triangles. Baseline in `docs/graphics-baseline.md`.
 - The game has its own WebGL engine, not Three.js, so `postprocessing` and `three.quarks` are left out: both need Three.js.
