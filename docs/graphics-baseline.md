@@ -65,3 +65,38 @@ The same ten frozen moments of the Grand Prix. The coast road is unchanged: all 
 *In these frozen scenes the new version films no reflection faces, because nothing moves. In motion add 2 or 3 draw calls.
 The close pack is heavier by design. If a device cannot keep up, `lighten` turns live cars back into photographs. In
 software rendering the close pack took about 2.3 s a picture against 1.8 s before; no real graphics card has been measured.
+
+## Neutral colour and light, 1 January 2027
+
+![Before and after](rendering-before-after.jpg)
+
+What the audit found, and what was done:
+
+| Found | Now |
+|---|---|
+| Colours were decoded four different ways (`c*c`, `pow 2.2`, a blend, or not at all) | One exact sRGB curve each way, shared by every shader |
+| The sky's linear light was written to the canvas as if it were sRGB, so clouds were too harsh | Encoded properly |
+| Cars were tone mapped twice, in their own shader and again in the last pass | ACES once, in the last pass |
+| Reflections were read back with the wrong curve, then multiplied by 1.5 to 2.6 | Linear 16-bit reflections, no multipliers |
+| Wet road: reflections multiplied by 1.45 to 1.8, with no Fresnel | Fresnel's law for water (2% straight down) |
+| Saturation raised 16 to 30%, bright tones boosted, cool and warm grade, blue multiply over the picture | All removed |
+| Pink and cyan sky, searchlights, blue-white lamps, violet shadows, blue spray | Neutral |
+| Lamp glare pushed the sky over the level that marks a lamp | Glare stays below it; lamps are 8 times white and bloom is a third of what it was |
+| Fixed exposure | A light meter moves it at most 0.7 stops (circuit, where 16-bit light is available) |
+| No edge smoothing after tone mapping | FXAA on both tracks |
+
+Measured through Chrome DevTools at 1280 x 720, in one frozen moment (two for the circuit):
+
+| | Circuit before | Circuit after | Coast before | Coast after |
+|---|---|---|---|---|
+| Strong blue, % of the picture | 46.7 / 36.1 | 0.3 / 0.2 | 0.07 | 0.4 |
+| Strong purple, % | 7.5 / 10.8 | 0 / 0 | 0 | 0 |
+| Average saturation, % | 55 / 56 | 15 / 18 | 31 | 21 |
+| Burnt white, % | 0 / 0 | 0.14 / 0.33 | 0 | 0 |
+| WebGL errors, console messages | 0 | 0 | 0 | 0 |
+
+The little burnt white that is new is the face of the floodlights, which used to be tinted.
+
+Cost: two more draw calls on the circuit (41 to 43) and one on the coast (7 to 8); triangles are unchanged. Fastest time per
+picture in software rendering, old and new in turn on the same machine: circuit 564 to 689 ms (+22%), coast 357 to 374 ms (+5%).
+That is worst case, as every pixel is worked out by the processor. No real graphics card has been measured.
