@@ -1,13 +1,15 @@
-// Plays the game the way a person would, then fast-forwards to the flag: node tools/play-check.js <track 0|1> [phone] [folder for pictures]
+// Plays the game the way a person would, then fast-forwards to the flag: node tools/play-check.js <track 0|1> [phone] [slow] [folder for pictures]
+// slow: let the game judge this machine and step down by itself, as on a visitor's device; otherwise it draws everything
 // Menu, start, real controls, pause and resume, three laps, results, race again, and a change of track and back.
 const path = require('path'), { chromium, devices } = require('playwright');
 (async () => {
-  const track = +process.argv[2] || 0, phone = process.argv.includes('phone'), out = process.argv.slice(3).find(a => a !== 'phone'), name = `track ${track}${phone ? ' phone' : ''}`;
+  const track = +process.argv[2] || 0, phone = process.argv.includes('phone'), slow = process.argv.includes('slow'), out = process.argv.slice(3).find(a => a !== 'phone' && a !== 'slow'), name = `track ${track}${phone ? ' phone' : ''}${slow ? ' slow' : ''}`;
   const browser = await chromium.launch(), page = await (await browser.newContext(phone ? devices['iPhone 13 landscape'] : { viewport: { width: 960, height: 540 } })).newPage(), errors = [];
   page.setDefaultTimeout(40000); page.on('pageerror', e => errors.push(e.message)); page.on('console', m => /error|warning/.test(m.type()) && !/GPU stall|ReadPixels/.test(m.text()) && errors.push(m.text()));
   const ok = (what, v) => { console.log(`${name}: ${v ? 'ok  ' : 'FAIL'} ${what}`); if (!v) process.exitCode = 1; }, state = () => page.evaluate(() => { const { mode, p, over, track, cd } = racing.S; return { mode, v: p.v, d: p.d, x: p.x, fin: p.fin, laps: racing.S.laps.length, over, track, cd }; });
+  if (!slow) await page.addInitScript(() => localStorage.setItem('corniche-gfx', 'full'));
   await page.goto('file://' + path.resolve(__dirname, '../racing.html')); await page.waitForFunction(() => window.racing?.S && !document.getElementById('menu').hidden);
-  await page.waitForFunction(t => t ? racing.field && racing.film : racing.garage()?.scanned || racing.car, track);
+  await page.waitForFunction(([t, slow]) => slow ? racing.garage() : t ? racing.field && racing.film : racing.garage()?.scanned || racing.car, [track, slow]);
   await page.evaluate(t => { document.getElementById('track' + t).click(); document.getElementById('boxA').click(); document.getElementById('bStart').click(); }, track);
   let s = await state(); ok('race starts on the chosen track', s.mode === 'race' && s.track === track);
   await page.evaluate(() => { while (racing.S.cd > 0) racing.step(1 / 60); }); // skip the countdown

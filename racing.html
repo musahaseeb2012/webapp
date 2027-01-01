@@ -139,6 +139,7 @@ button,#menu>div,.card>div,.row span,#place,#clock,#tank,#tank i,#lights,#lights
       <label><input type="radio" name="box" id="boxA" value="a"><span>Automatic</span></label>
       <button class="go" id="bStart">Start race</button>
     </div>
+    <p class="keys" id="soft" hidden>Your browser is drawing without the graphics chip, so the game runs in a simple picture. For the full one, turn on hardware acceleration in the browser settings and reload.</p>
     <p class="keys kb"><b>Arrows or WASD</b> drive, <b>E</b> gear up, <b>Q</b> gear down, <b>Space</b> nitro, <b>P</b> pause, <b>M</b> sound. Brake for the sharp turns. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
     <p class="keys tc">Steer with the joystick under your left thumb: a little for a gentle curve, all the way for a sharp one. Hold Gas with your right, and slide it left to Brake for the sharp turns or up to Nitro for a boost. Tuck in behind a rival or grab yellow canisters to refill nitro.</p>
   </div>
@@ -1510,6 +1511,7 @@ function step(dt,forced){
 }
 
 /* ---------- Drawing ---------- */
+let weak=false; // no graphics chip to speak of: see judge()
 let qual=1,px=1,W=0,H=0,U=0,base=0,hor=0; const dust=[];
 function size(){
   const d=Math.min(devicePixelRatio||1,1.6)*qual;
@@ -1974,13 +1976,13 @@ const sheet=document.createElement('canvas'),rg=sheet.getContext('2d');
 function reflectScene(view,frac,bySeg,h,top){
   const k=.5,w=Math.ceil(W*k),hh=Math.max(8,Math.ceil((H-top)*k));
   if(sheet.width!==w||sheet.height!==hh*2){sheet.width=w;sheet.height=hh*2}
-  rg.setTransform(1,0,0,1,0,0);rg.globalAlpha=1;rg.fillStyle='#3a8fae';rg.fillRect(0,0,w,hh);
+  rg.setTransform(1,0,0,1,0,0);rg.globalAlpha=1;rg.fillStyle=course?'#54575b':'#3a8fae';rg.fillRect(0,0,w,hh);
   rg.save();rg.beginPath();rg.rect(0,0,w,hh);rg.clip();
   const flip=y=>rg.setTransform(k,0,0,-k,0,(2*y-top)*k), hang=(img,x,y,w)=>{ // y: ground contact
     const tall=w*img.height/img.width;if(w<3||y-tall*.05>H+20||x+w/2<-20||x-w/2>W+20)return;rg.drawImage(img,x-w/2,y-tall+tall*.025,w,tall)};
   flip(h);backdrop(h,h+4,rg);
   // Water close to the car looks up past the top of the painted sky: carry on with the same sky folded back
-  const end=Math.floor((2*h-top)*k),more=hh-end;if(more>0&&end>more){rg.setTransform(1,0,0,-1,0,2*end);rg.drawImage(sheet,0,end-more,w,more,0,end-more,w,more)}
+  for(let end=Math.floor((2*h-top)*k);end>1&&end<hh;){const more=Math.min(end,hh-end);rg.setTransform(1,0,0,-1,0,2*end);rg.drawImage(sheet,0,end-more,w,more,0,end-more,w,more);end+=more}
   flip(h);horizonMist(rg,h);let back=view.length-1;
   for(let i=view.length-1;i>=0;i--){
     const{s,a,e,n}=view[i];if(built[i]&&slab===4){rg.setTransform(k,0,0,k,0,-top*k);stand(rg,built[i],-1)}
@@ -2013,9 +2015,9 @@ function soaked(view,top,sheet){
   wg.setTransform(1,0,0,1,0,0);wg.globalCompositeOperation='copy';wg.fillStyle='#0000';wg.fillRect(0,0,w,h);wg.globalCompositeOperation='source-over';wg.setTransform(k,0,0,k,0,-top*k);
   const fade=(a,b,d)=>{const g=wg.createLinearGradient(0,top,0,H);g.addColorStop(0,`rgba(0,0,0,${a})`);g.addColorStop(.3,`rgba(0,0,0,${b})`);g.addColorStop(1,`rgba(0,0,0,${d})`);return g};
   c.save();c.beginPath();for(const v of view){if(!v.vis)continue;const{a,e}=v,t=(a.y-v.low)/(a.y-e.y||1),x=lerp(a.x,e.x,t),q=lerp(a.w,e.w,t);c.moveTo(x-q,v.low+.5);c.lineTo(x+q,v.low+.5);c.lineTo(e.x+e.w,e.y);c.lineTo(e.x-e.w,e.y)}c.clip();
-  c.fillStyle='#0a0b0c66';c.fillRect(0,top,W,H-top); // wet tarmac is darker
-  wg.fillStyle=fade(.8,.5,.22);wg.fillRect(0,top,W,H-top);
-  wg.fillStyle=fade(1,.9,.6);
+  c.fillStyle='#0a0b0c9c';c.fillRect(0,top,W,H-top); // wet tarmac is darker
+  wg.fillStyle=fade(.7,.3,.1);wg.fillRect(0,top,W,H-top);
+  wg.fillStyle=fade(.45,.32,.16);
   for(let i=0;i<view.length;i++){const{s,a}=view[i];if(chance(s.i,1)>.3)continue;const far=view[Math.min(view.length-1,i+1+(chance(s.i,2)*3|0))].e,m=(a.y+far.y)/2,ry=(a.y-far.y)/2;if(ry<.6||m-ry>H)continue;
     const x=lerp(a.x,far.x,.5),q=(a.w+far.w)/2,at=(chance(s.i,3)-.5)*1.5,r=.14+.3*chance(s.i,4);
     wg.beginPath();for(let j=0;j<4;j++){const u=(chance(s.i,j+5)-.5)*1.3*r,v=(chance(s.i,j+9)-.5)*ry,z=.45+.5*chance(s.i,j+13);wg.moveTo(x+(at+u)*q+r*z*q,m+v);wg.ellipse(x+(at+u)*q,m+v,r*z*q,ry*z,0,0,7)}wg.fill()}
@@ -2297,6 +2299,7 @@ function people(name,frame,shade){
       if(bank&&z>.955){oval(g,'#00000030',x,y+3,26,5);g.fillStyle=TEAMS[(q*7|0)%8];g.beginPath();g.ellipse(x,y-34,24,13,0,Math.PI,0);g.fill()} // a parasol
     }
     age(g,W2,H2,200,1,.6);
+    if(frame<3&&course){g.globalCompositeOperation='saturation';g.fillStyle='rgba(128,128,128,.5)';g.fillRect(0,0,W2,H2);g.globalCompositeOperation='source-atop';g.fillStyle='rgba(38,40,44,.42)';g.fillRect(0,0,W2,H2)}
     if(frame===4){g.globalCompositeOperation='saturation';g.fillStyle='rgba(128,128,128,.6)';g.fillRect(0,0,W2,H2);g.globalCompositeOperation='source-atop';g.fillStyle='rgba(30,31,33,.62)';g.fillRect(0,0,W2,H2)}
     else if(shade){g.globalCompositeOperation='source-atop';g.fillStyle='rgba(46,44,48,.36)';g.fillRect(0,0,W2,H2)}
     else{g.globalCompositeOperation='source-atop';g.fillStyle='rgba(255,176,84,.13)';g.fillRect(0,0,W2,H2)}
@@ -2587,9 +2590,13 @@ vec4 seen(vec3 p){ // p: across, up, ahead, as the painted road has it
   float s=${CAMD}/max(p.z,1.);return vec4((lens.x+p.x*${CAMD}*lens.z/p.z)*2.*p.z-p.z,p.z-2.*(lens.y*p.z+(cam.z-p.y)*${CAMD}*lens.w),(p.z*40300.-2.*300.*40000.)/39700.,p.z);}
 `;
 const WAY=new Float32Array((DRAW+1)*4);
+/* How much the 3D trackside spares a slow device. 0: everything. Each step draws fewer pixels (LEANPX) and uses the detailed
+   versions of a model less far away (LEANFAR); from 2 on materials are simpler too. Nothing disappears: same places, same people. */
+const LEANPX=[1,.8,.62,.5],LEANFAR=[1,.6,.35,.2];let lean=0;
+function standMasts(){const was=course;pick(1);plant();pick(was);flood=flood||lightGrid();return null} // without the 3D trackside: where the floodlights are, and their light
 function openField(){
-  if(!TRACKS[1])return null;
-  const cv=document.createElement('canvas'),gl=cv.getContext('webgl2',{alpha:true,antialias:true,depth:true,powerPreference:'high-performance'});if(!gl)return null;
+  if(!TRACKS[1])return null;if(weak)return standMasts();
+  const cv=document.createElement('canvas'),gl=cv.getContext('webgl2',{alpha:true,antialias:!weak,depth:true,powerPreference:'high-performance'});if(!gl)return standMasts();
   const VS=HEAD+`layout(location=0)in vec3 a;layout(location=1)in vec3 b;layout(location=2)in float part;
 layout(location=3)in vec4 where_;layout(location=4)in vec4 tint;layout(location=5)in vec4 own;
 uniform float t,cheer,mine;uniform int kind;
@@ -2630,7 +2637,8 @@ void main(){
   gl_Position=z0<460.?vec4(2.,2.,2.,1.):seen(q);
 }`.replace('-lens_x()','-pan').replace('uniform float t,','uniform float pan,t,');
   const FS=`#version 300 es
-precision highp float;precision highp sampler2DArray;${COLOUR}in vec3 N,C,P,Q,W3,E;in vec4 look;in float hide;flat in float id;flat in vec3 luck;uniform sampler2DArray mats,relief,grid;uniform sampler2D signs,dusk,pano;uniform vec3 sh[9];uniform float swing,laps;uniform vec4 dusks;uniform vec3 L,up,fog0,fog1,key;uniform vec4 lens;uniform vec2 size,sunx;out vec4 o;
+precision highp float;precision highp sampler2DArray;${COLOUR}in vec3 N,C,P,Q,W3,E;in vec4 look;in float hide;flat in float id;flat in vec3 luck;uniform sampler2DArray mats,relief,grid;uniform sampler2D signs,dusk,pano;uniform vec3 sh[9];uniform float swing,laps;uniform vec2 thrift; // pixels drawn per pixel shown; 1 for simpler materials
+uniform vec4 dusks;uniform vec3 L,up,fog0,fog1,key;uniform vec4 lens;uniform vec2 size,sunx;out vec4 o;
 float h3(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.55);}
 float soft(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float h2(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*17.17);}
@@ -2687,8 +2695,8 @@ vec4 stuff(vec3 n){
     glow=c*.9;c*=.05;rough=.2;bump=0.;}
   else if(i==${PART.canvas}){c=vec3(.72,.72,.70);rough=.6;glow=vec3(.03);}
   else{rough=.5;bump=.25;if(W3.y<1.3)c*=.7+.3*smoothstep(0.,1.,W3.y);}
-  vec4 t=texture(mats,vec3(uv*k,m)),b=texture(relief,vec3(uv*k,m));
-  if(soil){float f=smoothstep(.35,.65,flat2(uv*.43));vec2 u=mat2(.8,.6,-.6,.8)*uv*k*.63+.37;t=mix(t,texture(mats,vec3(u,m)),f);b=mix(b,texture(relief,vec3(u,m)),f);}
+  bool plain3=thrift.y>.5;vec4 t=texture(mats,vec3(uv*k,m)),b=plain3?vec4(.5,.5,.6,1.):texture(relief,vec3(uv*k,m));
+  if(soil&&!plain3){float f=smoothstep(.35,.65,flat2(uv*.43));vec2 u=mat2(.8,.6,-.6,.8)*uv*k*.63+.37;t=mix(t,texture(mats,vec3(u,m)),f);b=mix(b,texture(relief,vec3(u,m)),f);}
   float grain=i==${PART.glass}||i==${PART.drain}?.1:i==${PART.paint}||i>=${PART.sign}||i==${PART.white}||i==${PART.seat}||i==${PART.board}?.45:1.;
   c*=mix(vec3(1.),toLin(t.rgb)*4.,grain);if(rough<0.)rough=b.b;
   vec3 v=normalize(E);if(dot(n,v)<0.&&a.y<.9)n=-n;n=normalize(n+(T*(b.x*2.-1.)*(T.x+T.z)+B*(b.y*2.-1.))*bump);
@@ -2703,7 +2711,7 @@ vec4 stuff(vec3 n){
   return vec4(c*(1.-metal)*lit*shade+env*F*mix(.5,1.,shade)*foot+f0*key*(glint(n,v,gd,rough)*gl2*.75+glint(n,v,ge,rough)*max(g.w-gl2,0.)*.6)*shade+glow,1.);
 }
 void main(){
-  if(size.y-gl_FragCoord.y>hide)discard; // behind the crest of a hill
+  if(size.y-gl_FragCoord.y>hide*thrift.x)discard; // behind the crest of a hill
   vec3 n=normalize(N),c=C;float shade=look.x,v=look.y,cover=1.;
   // The same fog the painted scenery stands in: thick at the ground, gold towards the sun
   float y1=look.w,span=max(abs(${CAMH}.-y1),1.),lo=max(min(y1,${CAMH}.),0.),hi=lo+span,thick=${FOGH}.*(exp(-lo/${FOGH}.)-exp(-hi/${FOGH}.))/span;
@@ -2735,7 +2743,7 @@ void main(){
   o=vec4(store(mix(c,air3,f)),1.);
 }`;
   const program=(v,f)=>{const p=gl.createProgram();for(const[k,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const o=gl.createShader(k);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}gl.attachShader(p,o)}
-    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.warn(gl.getProgramInfoLog(p));return null}const u={};for(const k of['way','cam','lens','size','pan','t','cheer','mine','kind','L','sunx','up','fog0','fog1','key','mats','relief','signs','dusk','dusks','grid','pano','sh','swing','laps'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
+    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.warn(gl.getProgramInfoLog(p));return null}const u={};for(const k of['way','cam','lens','size','pan','t','cheer','mine','kind','L','sunx','up','fog0','fog1','key','mats','relief','signs','dusk','dusks','grid','pano','sh','swing','laps','thrift'])u[k]=gl.getUniformLocation(p,k);return{p,u}};
   // All models in one buffer: corners used more than once are stored once, and triangles without area are dropped
   const bank=models=>{const V=[],I=[],seen=new Map();
     const shape=m=>{const s=I.length;for(let o=0;o<m.length;o+=21){const P=[0,7,14].map(k=>[m[o+k],m[o+k+1],m[o+k+2]]),a=P[1].map((v,i)=>v-P[0][i]),b=P[2].map((v,i)=>v-P[0][i]);
@@ -2789,21 +2797,21 @@ void main(){
   const choose=(first,frac,camY)=>{ // packs the copies in view; runs: [what, which version, where its copies start, how many]
     const pan=S.p.x*ROAD;let o=0;runs.length=stats.culled=0;
     for(const s of sorts){let n0=s.back?-s.back:2;s.shapes.forEach((m,i)=>{
-      const n1=Math.min(DRAW-1,phone&&i<s.cut.length-1?s.cut[i]>>1:s.cut[i]),start=o;
+      const n1=Math.min(DRAW-1,i<s.cut.length-1?Math.max(i+3,s.cut[i]*(phone?.5:1)*LEANFAR[lean]|0):s.cut[i]),start=o;
       for(let n=n0;n<n1;n++)for(let c=mod(first+n,lap)*2,e=c+2;c<e;c++){const a=s.from[c],b=s.from[c+1];if(a===b)continue;
-        if(shows(s.box,c*4,n,frac,camY,pan)){pack.set(s.data.subarray(a*6,b*6),o);o+=(b-a)*6}else stats.culled+=b-a}
+        if(shows(s.box,c*4,n,frac,camY,pan)){if(lean>1&&i===2&&s.kind===0)for(let j=a;j<b;j+=2){pack.set(s.data.subarray(j*6,j*6+6),o);o+=6}else{pack.set(s.data.subarray(a*6,b*6),o);o+=(b-a)*6}}else stats.culled+=b-a}
       n0=n1;if(o>start)runs.push([s,m,start*4,(o-start)/6])})}
     return o};
   const paint=(first,frac,camY)=>{
     if(gl.isContextLost()){field=null;return null}
-    const w=main.canvas.width,h=main.canvas.height;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+    const sc=LEANPX[lean],w=Math.ceil(main.canvas.width*sc),h=Math.ceil(main.canvas.height*sc);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
     gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,DRAW+1,1,0,gl.RGBA,gl.FLOAT,way);
     if(shadeW){gl.activeTexture(gl.TEXTURE4);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sumC);gl.activeTexture(gl.TEXTURE0)}
     const q=sunAt(),L=keyLight();
     const S2=openStorm();if(sky3!==S2.serial){sky3=S2.serial;gl.activeTexture(gl.TEXTURE6);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,...PANO,0,gl.RGBA,gl.UNSIGNED_BYTE,S2.pano);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0)}
     for(const g of[main3]){const u=g.u;gl.useProgram(g.p);gl.uniform1i(u.grid,5);gl.uniform1i(u.pano,6);gl.uniform3fv(u.sh,LIT[1].sh);gl.uniform1f(u.swing,swing());gl.uniform1f(u.laps,N);gl.uniform1i(u.way,0);gl.uniform4f(u.cam,first+frac,lap,camY,frac);gl.uniform4f(u.lens,.5,hor/H,U/W,U/H);gl.uniform2f(u.size,w,h);gl.uniform1f(u.pan,S.p.x*ROAD);
-      gl.uniform1i(u.mats,1);gl.uniform1i(u.relief,2);gl.uniform1i(u.signs,3);gl.uniform1i(u.dusk,4);{const k=.36/px;gl.uniform4f(u.dusks,k/sumC.width,k/sumC.height,-shadeY*.36/sumC.height,0)}
+      gl.uniform1i(u.mats,1);gl.uniform1i(u.relief,2);gl.uniform1i(u.signs,3);gl.uniform1i(u.dusk,4);gl.uniform2f(u.thrift,sc,lean>1?1:0);{const k=.36/px/sc;gl.uniform4f(u.dusks,k/sumC.width,k/sumC.height,-shadeY*.36/sumC.height,0)}
       if(g===main3){gl.uniform1f(u.t,calm?0:S.t%5236+.01);gl.uniform1f(u.cheer,calm?0:S.cheer||0);gl.uniform1f(u.mine,mod(S.p.d,LEN)/SEG);gl.uniform3fv(u.L,L);{const m=air();gl.uniform3fv(u.up,m.up);gl.uniform3fv(u.key,LAMPWHITE);gl.uniform3fv(u.fog0,m.fog[0].map(v=>v/255));gl.uniform3fv(u.fog1,m.fog[1].map(v=>v/255))}gl.uniform2f(u.sunx,(W/2+q.x)*w/W,q.f*w/W)}}
     stats.drawn=stats.triangles=stats.calls=0;
     gl.useProgram(main3.p);gl.bindVertexArray(vao);const used=choose(first,frac,camY);gl.bindBuffer(gl.ARRAY_BUFFER,inst);gl.bufferData(gl.ARRAY_BUFFER,pack.subarray(0,used),gl.STREAM_DRAW);
@@ -3217,7 +3225,7 @@ let fN=0,fT=0,prev=0,tuned=false,busy=true; // busy: still building models in th
 const STEPS=6;let level=0,held=null,lag=[],first=0,cap=1/48,rest=0;
 function lighten(n){
   held=held||{live,road,tone,field,spray,film};level=n;
-  live=held.live&&n<1;rays=n<1?9:5;road=n<(course?3:2)?held.road:null;tone=n<(course?2:3)?held.tone:null;slab=n<3?4:16;field=n<5?held.field:null;spray=n<4?held.spray:null;film=n<2?held.film:null;
+  live=held.live&&n<1;rays=n<1?9:5;road=n<(course?4:2)?held.road:null;lean=Math.min(3,n<2?0:n-1);tone=n<(course?2:3)?held.tone:null;slab=n<3?4:16;field=n<5?held.field:null;spray=n<4?held.spray:null;film=n<2?held.film:null;
   const q=n<4?1:n<5?.85:.7;if(q!==qual){qual=q;size()}
   lag=[];rest=6;
 }
@@ -3229,24 +3237,43 @@ function tunePhone(dt){
   if(level<STEPS-1)lighten(Math.min(STEPS-1,level+(avg>1/20?2:1)));
   else if(cap<1/40&&avg<1/27&&avg>first*.93){cap=1/27;lighten(0)} // nothing helped: the screen itself runs at 30, as in Low Power Mode
 }
-function tune(dt){
-  if(phone)return tunePhone(dt);
-  if(tuned||paused||!dt)return;
-  if(busy&&(waited+=dt)<25){fN=fT=0;return} // loading hiccups say nothing about its speed
-  fT+=dt;if(++fN<75&&(fT<1.6||fN<8))return;const avg=fT/fN;fN=fT=0;
-  if(prev&&avg>prev*.93&&avg<1/27){qual=Math.min(1,qual/.8);if(qual===1&&avg<1/27)rays=9;tuned=true;size();return}
-  if(avg>1/45&&qual>.55){prev=avg;qual*=.8;rays=5;size()}else if(avg>1/34&&shed<SHED.length){if(!shed)full={smear,live,road,tone,field,spray,film};prev=0;SHED[shed++]()} // then give up one effect at a time, the 3D trackside last
-  else tuned=true;
+/* Computers: a ladder of quality. TIERS says about what share of the full drawing time each step takes on each track. A slow
+   device goes straight to the step that fits it, instead of trying them one by one at a crawl, and it is remembered for the
+   next visit. On the circuit blur goes first, then sharpness and detail; the 3D trackside and the wet road stay to the last. */
+const TIERS=[[1,.8,.7,.5,.35,.25],[1,.68,.5,.27,.16,.11,.04]],GFX='corniche-gfx';
+let tier=0,full=null,ready=false,everything=false;try{everything=localStorage.getItem(GFX)==='full'}catch{} // ready: everything is built. everything: never step down, for the tools that take pictures
+function setTier(n){
+  full=full||{smear,live,road,tone,field,spray,film};const C=course,end=TIERS[C].length-1,keep=(k,m)=>n<m?full[k]:null;tier=n=Math.min(n,end);
+  filming=n<1;smear=keep('smear',1);live=full.live&&n<2;film=keep('film',3);spray=keep('spray',3);field=keep('field',6);road=keep('road',C?6:4);tone=keep('tone',C?6:5);
+  slab=n<(C?6:4)?4:16;rays=n<1?9:5;lean=Math.min(3,Math.max(0,n-1));
+  const few=clamp(Math.sqrt(4e5/(innerWidth*innerHeight))/Math.min(devicePixelRatio||1,1.6),.35,.64),q=(C?[1,1,1,.85,.7,.55,few]:[1,1,1,.8,.8,few])[n]; // the last step draws 0.4 million pixels at most, however large the window
+  if(q!==qual){qual=q;size()}
+  prev=fN=fT=0;wait=4;
 }
-let waited=0,shed=0,full=null,ready=false; // ready: everything is built
-const dropRoad=()=>{road=null;slab=16},dropTone=()=>{tone=null},SHED=[()=>{if(!course||!film)smear=null},()=>{live=false},()=>{if(!course)dropRoad();else if(film)film=smear=tone=null;else dropTone()},()=>course?dropRoad():dropTone(),()=>{spray=null},()=>{field=null}]; // the wet road is what makes the circuit, so it stays longer there
-function retune(){ // the other track is another load: start again with everything on
+function judge(){ // how this browser draws: with a graphics chip, or with the processor alone
+  try{const g=make(1,1,()=>{}).getContext('webgl'),x=g?.getExtension('WEBGL_debug_renderer_info'),s=g?g.getParameter(x?x.UNMASKED_RENDERER_WEBGL:g.RENDERER):'none';g?.getExtension('WEBGL_lose_context')?.loseContext();
+    return!everything&&(!g||/swiftshader|llvmpipe|softpipe|basic render|software/i.test(s))}catch{return false}
+}
+const recall=()=>{try{const[k,when]=JSON.parse(localStorage.getItem(GFX+course)||'[0,0]');return Date.now()-when<6048e5?k:0}catch{return 0}}; // what suited this device within the last week
+let wait=0;
+function tune(dt){ // dt: the real time since the last picture
+  if(phone)return tunePhone(Math.min(.1,dt));
+  if(tuned||paused||!dt||dt>3||!ready)return;
+  if(busy&&(waited+=dt)<25){fN=fT=0;return} // loading hiccups say nothing about its speed
+  if(wait>0){wait--;return}
+  fT+=dt;if(++fN<60&&(fT<1.2||fN<3))return;const avg=fT/fN,T=TIERS[course];fN=fT=0;
+  if(prev&&avg>prev*.93&&avg<1/27){setTier(was3);tuned=true;return} // less work did not help: the screen itself is this slow
+  if(avg>1/45&&tier<T.length-1){let n=tier+1;while(n<T.length-1&&avg*T[n]/T[tier]>1/50)n++;was3=tier;setTier(n);prev=avg;return}
+  tuned=true;try{localStorage.setItem(GFX+course,JSON.stringify([tier,Date.now()]))}catch{}
+}
+let waited=0,was3=0;
+function retune(){ // the other track is another load: start from what suited it before, or with everything on
   if(phone){if(held)lighten(0);return}
-  if(full){({smear,live,road,tone,field,spray,film}=full);filming=true;slab=4;full=null}shed=0;tuned=false;prev=fN=fT=0;if(qual<1){qual=1;rays=9;size()}
+  if(!ready)return;tuned=everything;if(!everything)setTier(weak?9:recall());
 }
 const DT=1/60;let last=0,acc=0;
 function frame(t){
-  const dt=Math.min(.1,(t-last)/1000||0);last=t;tune(dt);
+  const raw=(t-last)/1000||0,dt=Math.min(.1,raw);last=t;tune(raw);
   if(!paused){
     if(!(calm&&S.mode==='demo'))for(acc+=dt;acc>=DT;acc-=DT)step(DT);
     draw(dt);if(S.mode==='race')hud(dt);hum();
@@ -3255,6 +3282,7 @@ function frame(t){
 }
 function boot(d){skyReady.then(()=>begin(d))}
 function begin(d){
+  weak=!phone&&judge();$('soft').hidden=!weak;
   tone=openTone();
   size();mute(muted);
   try{const l=localStorage.getItem('corniche-lvl');if(l&&$('lvl'+l))$('lvl'+l).checked=true;if(localStorage.getItem('corniche-box')==='a')$('boxA').checked=true;choose(+localStorage.getItem('corniche-track')||0)}catch{}
@@ -3264,14 +3292,14 @@ function begin(d){
   if(!course)getCar();
   const jobs=[...[0,1,2,3,4,5].map(i=>()=>{flames[i]=flame(i)}),()=>{skin=paintMaps()},()=>{garage=openGarage()}],made=[];
   for(let i=0;i<ROCKS;i++)jobs.push(()=>{made[i]=boulder(i);if(i===ROCKS-1)rocks=made});
-  jobs.push(()=>{road=asphalt()},()=>{if(!phone)smear=openSmear()}); // motion blur is the dearest step, and a small screen hardly shows it
-  jobs.push(()=>{field=openField()},()=>{spray=openSpray()},()=>{film=openFilm()},()=>{ready=true;stock(course)});
+  jobs.push(()=>{road=asphalt()},()=>{if(!phone&&!weak)smear=openSmear()}); // motion blur is the dearest step, and a small screen hardly shows it
+  jobs.push(()=>{field=openField()},()=>{if(!weak)spray=openSpray()},()=>{if(!weak)film=openFilm()},()=>{ready=true;if(!phone)retune();stock(course)});
   (function next(){const j=jobs.shift();busy=!!j||asked.includes(1);if(j)setTimeout(()=>{j();next()},20)})();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S:S&&S.mode==='race'?S:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
-window.racing={get film(){return !!film},set filming(v){filming=v},get spray(){return !!spray},bump:()=>[...bump.values()],bumps:BUMPS,get level(){return level},get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet().filter(Boolean).length}},get safe(){return safe},get turns(){return turns},garage:()=>garage,openStorm,get field(){return field&&field.dressed&&field.stats},get segs(){return segs},get LEN(){return LEN},hud,step,pilot,choose,crowdSound,shift,revs,engineSound,marks,start,draw,MAX}; // for automated checks
+window.racing={get film(){return !!film},set filming(v){filming=v},get spray(){return !!spray},bump:()=>[...bump.values()],bumps:BUMPS,get level(){return phone?level:tier},setTier,get aces(){return!!tone},set live(v){live=v},get blur(){return!!smear},get S(){return S},get lit(){return!!(rocks&&road)},get car(){return garage&&{triangles:garage.tri,parts:garage.parts,live,ms:garage.ms,rivals:fleet().filter(Boolean).length}},get safe(){return safe},get turns(){return turns},garage:()=>garage,openStorm,get field(){return field&&field.dressed&&field.stats},get segs(){return segs},get LEN(){return LEN},hud,step,pilot,choose,crowdSound,shift,revs,engineSound,marks,start,draw,MAX}; // for automated checks
 }
 </script>
 </body>

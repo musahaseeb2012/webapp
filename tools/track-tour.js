@@ -8,7 +8,7 @@ const [, , dir, out, places, across = '0', blur] = process.argv;
   await new Promise(k => server.listen(0, '127.0.0.1', k));
   const browser = await require('playwright').chromium.launch(), page = await browser.newPage({ viewport: { width: 1280, height: 720 } }); let wrong = 0;
   page.setDefaultTimeout(60000); page.on('pageerror', e => { wrong++; console.log('ERROR', e.message); }); page.on('console', m => { if (/error|warning/.test(m.type()) && !/favicon|404|ReadPixels|GPU stall/.test(m.text())) { wrong++; console.log('ERROR', m.text().slice(0, 900)); } });
-  await page.addInitScript(() => { let clock = 0; performance.now = () => clock += 100; window.requestAnimationFrame = () => 0; try { localStorage.setItem('corniche-track', 1); } catch {} });
+  await page.addInitScript(() => { let clock = 0; performance.now = () => clock += 100; window.requestAnimationFrame = () => 0; try { (localStorage.setItem('corniche-track', 1),localStorage.setItem('corniche-gfx','full')); } catch {} });
   await page.goto(`http://127.0.0.1:${server.address().port}/racing.html`);
   await page.waitForFunction(() => window.racing?.film && racing.field, null, { polling: 200 });
   fs.mkdirSync(out, { recursive: true });

@@ -142,3 +142,9 @@ The masts stand twice as far apart as before, which saves triangles and lets the
 holds one direction of light per place, so stands and barriers are shaded by the roofs but cast no sharp shadows; only cars,
 posts and signs do. Without WebGL 2 the circuit still has the new sky, with the older painted stands. No real graphics card has
 been measured.
+
+## Steps for slow devices, 1 January 2027
+
+Time per picture of the circuit at 760 x 980, software rendering, by step: 805, 512, 462, 245, 181, 139 and 35 ms. Steps 0 to 5
+keep the 3D trackside and wet road. In a browser without a graphics chip the last step runs at about 27 pictures a second. Before,
+such a device tried the steps one by one at a crawl, and its road reflection had a blue hole in tall windows.

@@ -26,7 +26,7 @@ async function record(dir, out, track, only) {
   const browser = await require('playwright').chromium.launch(), page = await browser.newPage({ viewport: { width: 1280, height: 720 } }), errors = [];
   const wrong = m => { errors.push(m); console.log('ERROR', m.slice(0, 600)); };
   page.setDefaultTimeout(45000); page.on('pageerror', e => wrong(e.stack || e.message)); page.on('console', m => /error|warning/.test(m.type()) && !/favicon|404|ReadPixels|GPU stall/.test(m.text()) && wrong(m.text()));
-  await page.addInitScript(INIT); await page.addInitScript(t => { try { localStorage.setItem('corniche-track', t); } catch {} }, track);
+  await page.addInitScript(INIT); await page.addInitScript(t => { try { (localStorage.setItem('corniche-track', t),localStorage.setItem('corniche-gfx','full')); } catch {} }, track);
   await page.goto(`http://127.0.0.1:${server.address().port}/racing.html`);
   await page.waitForFunction(() => window.racing?.film && racing.spray && racing.field && racing.car?.rivals === 12, null, { polling: 200 });
   fs.mkdirSync(out, { recursive: true }); const rows = [];
