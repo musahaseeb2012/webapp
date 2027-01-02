@@ -2512,7 +2512,7 @@ const TERRACE={ // rows of seats: where the first stands, how high, how much eac
 /* Trees are scanned models, rebuilt by tools/trees.py and kept in racing-trees.js: a trunk and limbs with their own bark, and
    thousands of fronds, leafy twigs or needle sprigs, each a leaf piece in its own place. Every kind has four versions. In one
    further away the leaves are fewer and larger; the last is for slow devices only. Size 1 is one unit tall. */
-const TREES=['jaca','leafy','firA','firB'],TREELEAVES=[1,.36,.11,.03],TREECUT=[70,118,DRAW,DRAW];
+const TREES=['jaca','leafy','firA','firB'],TREELEAVES=[1,.36,.11,.03],TREECUT=[26,62,DRAW,DRAW];
 const tree=(tall,w,x,h)=>{ // from the size of the plain shape that used to stand here: [which, height, width over height]
   if(tall)return[h<.55?'firA':'firB',w*(4.7+h),.62];return Math.abs(x)>5&&h<.7?['jaca',w*1.9,1.3]:['leafy',w*1.7,.95]};
 function fieldModels(){
@@ -2958,6 +2958,7 @@ void main(){
     const va=gl.createVertexArray();gl.bindVertexArray(va);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.STATIC_DRAW);for(const[l,n,o]of[[0,3,0],[1,3,12],[2,1,24],[6,2,28]]){gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,36,o)}
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(I),gl.STATIC_DRAW);for(const i of[3,4,5]){gl.enableVertexAttribArray(i);gl.vertexAttribDivisor(i,1)}gl.bindVertexArray(null);
     for(const s of sorts){const k=TREES.indexOf(s.name);if(k>=0){s.shapes=made[k].map(m=>({...m,va}));s.cut=TREECUT;s.kind=8}}
+    sorts.sort((a,b)=>(a.last?2:a.kind===8?1:0)-(b.last?2:b.kind===8?1:0)); // after all solid things, so what hides a tree also saves its light
     for(const s of kept.values())slots.push(s);kept.clear();stats.trees=made.map(m=>m.map(q=>q.n/3))}; // and their shadows are drawn anew
   (async()=>{try{await new Promise((ok,no)=>{const s=document.createElement('script');s.src='racing-track.js';s.onload=ok;s.onerror=no;document.head.append(s);setTimeout(no,25000)});
       const grown=growTrees().catch(e=>console.warn('trees',e));
@@ -2977,7 +2978,7 @@ precision highp float;precision highp sampler2DArray;in vec2 T;flat in float id;
     const[at,x]=flood.masts[m];let u;gl.bindFramebuffer(gl.FRAMEBUFFER,castF);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,castT,0,slot);gl.drawBuffers([gl.NONE]);
     gl.viewport(0,0,CASTPX,CASTPX);gl.clear(gl.DEPTH_BUFFER_BIT);for(const q of[shadeT,shade3]){u=q.u;gl.useProgram(q.p);gl.uniform1i(u.way,0);gl.uniform4f(u.cam,at,lap,CAMH,0);gl.uniform1f(u.laps,N);gl.uniform4f(u.lampAt,at*SEG/270,x*ROAD/270,0,1);gl.uniform1f(u.t,0);if(q===shadeT)gl.uniform1i(u.pics,12)}
     gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,3);gl.bindBuffer(gl.ARRAY_BUFFER,castB);stats.baked++;
-    for(const s of sorts){if(NOCAST.test(s.name))continue;const m3=s.shapes[s.name==='person'||s.kind===8?Math.min(1,s.shapes.length-1):0],parts=[],q3=s.kind===8?shadeT:shade3;u=q3.u;gl.useProgram(q3.p);gl.bindVertexArray(m3.va||vao);let n=0;
+    for(const s of sorts){if(NOCAST.test(s.name))continue;const m3=s.shapes[s.name==='person'?Math.min(1,s.shapes.length-1):s.kind===8?2:0],parts=[],q3=s.kind===8?shadeT:shade3;u=q3.u;gl.useProgram(q3.p);gl.bindVertexArray(m3.va||vao);let n=0;
       for(let k=-32-s.back;k<=32;k++){const c=mod(at+k,lap)*2,a=s.from[c],b=s.from[c+2];if(b>a){parts.push(s.data.subarray(a*6,b*6));n+=b-a}}if(!n)continue;
       const all=new Uint32Array(n*6);let o=0;for(const q of parts){all.set(q,o);o+=q.length}gl.bufferData(gl.ARRAY_BUFFER,all,gl.STREAM_DRAW);gl.uniform1i(u.kind,s.kind);
       gl.vertexAttribPointer(3,4,gl.FLOAT,false,24,0);gl.vertexAttribPointer(4,4,gl.UNSIGNED_BYTE,true,24,16);gl.vertexAttribPointer(5,4,gl.UNSIGNED_BYTE,true,24,20);gl.drawElementsInstanced(gl.TRIANGLES,m3.n,gl.UNSIGNED_INT,m3.s,n)}
@@ -3000,8 +3001,8 @@ precision highp float;precision highp sampler2DArray;in vec2 T;flat in float id;
       const n1=Math.min(DRAW-1,i<s.cut.length-1?Math.max(i+3,s.cut[i]*(phone?.5:1)*LEANFAR[lean]|0):s.cut[i]),start=o;
       for(let n=n0;n<n1;n++)for(let c=mod(first+n,lap)*2,e=c+2;c<e;c++){const a=s.from[c],b=s.from[c+1];if(a===b)continue;
         if(shows(s.box,c*4,n,frac,camY,pan)){if(lean>1&&i===2&&s.kind===0)for(let j=a;j<b;j+=2){pack.set(s.data.subarray(j*6,j*6+6),o);o+=6}else{pack.set(s.data.subarray(a*6,b*6),o);o+=(b-a)*6}}else stats.culled+=b-a}
-      n0=n1;if(o>start)runs.push([s,m,start*4,(o-start)/6])})}
-    return o};
+      n0=n1;if(o>start)runs.push([s,m,start*4,(o-start)/6,s.last?9:s.kind===8?1+i:0])})}
+    runs.sort((a,b)=>a[4]-b[4]);return o}; // the near trees of every kind first: they hide most of those behind
   /* Ambient occlusion. The 3D picture is drawn off screen with four samples a pixel, and its depth is kept. From that, every
      point looks at twelve places around it: what rises above its surface nearby takes away light from the sky. It is smoothed
      without crossing edges, and bright things, which shine by themselves or in full light, are left alone. */

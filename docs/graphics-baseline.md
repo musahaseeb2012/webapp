@@ -223,13 +223,17 @@ geometry with a fixed place and angle; none turns to face the camera. The coast 
 
 | scene | draw calls before | after | triangles before | after |
 |---|---|---|---|---|
-| 0 | 73 | 81 | 1,739,605 | 5,409,612 |
-| 4 | 75 | 83 | 1,811,095 | 5,112,860 |
-| 8 | 67 | 75 | 1,637,731 | 3,624,274 |
+| 0 | 73 | 79 | 1,739,605 | 3,191,079 |
+| 4 | 75 | 81 | 1,811,095 | 3,103,268 |
+| 8 | 67 | 73 | 1,637,731 | 2,348,811 |
 
-Time per picture at 960 x 600, software rendering, measured before the last fix to the leaf edges: 1,518 ms now and 1,403 ms before on
-Ultra; 108 ms and 130 ms on the lowest step. Real graphics cards are unmeasured, and three times the triangles may cost more there.
+Time per picture at 960 x 540, Ultra, software rendering, at one place on the lap: about 1,850 ms now, 1,100 ms before. So the trees
+cost about 70% more there. Lighter versions nearer by, lighter shadow maps and drawing trees after solid things were tried; the first
+two are kept because they save triangles without a visible change, but none of them removed the cost. Real graphics cards are unmeasured.
+
+`tools/play-check.js`: the pause checks now watch the race clock, since a car that had rolled to a stop failed them or passed them for
+nothing. The time allowed for three laps went from 90 to 150 seconds, because Ultra pictures of the circuit take longer.
 
 Limits: a leaf piece is flat and carries several leaves in its picture. The trees are 1.7 to 2 times as tall as the old shapes, in the same places. Their
-size relative to each other is a choice: the smallest model is enlarged. Shadows use the second version of each tree and do not move
+size relative to each other is a choice: the smallest model is enlarged. Shadows use the third version of each tree and do not move
 with the wind. Puddles do not mirror trees, as before. The fine checkered dots near bright lamps in moving pictures were there before.
